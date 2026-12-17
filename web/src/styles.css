@@ -35,9 +35,9 @@ a { color: inherit; }
 ::selection { background: rgba(35, 131, 226, 0.28); }
 
 .app { display: flex; height: 100%; }
-.sidebar { width: 248px; flex-shrink: 0; background: var(--side); border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 1px; padding: 38px 6px 8px; overflow-y: auto; -webkit-app-region: drag; }
+.sidebar { width: 248px; flex-shrink: 0; background: var(--side); border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 1px; padding: 0 6px 8px; overflow-y: auto; -webkit-app-region: drag; }
 .sidebar > * { -webkit-app-region: no-drag; }
-.ws { display: flex; align-items: center; gap: 8px; padding: 6px 10px 12px; font-weight: 600; }
+.ws { display: flex; align-items: center; gap: 8px; padding: 44px 10px 12px; margin: 0 -6px; padding-left: 16px; font-weight: 600; position: sticky; top: 0; z-index: 2; background: var(--side); -webkit-app-region: drag; }
 .ws-logo { width: 22px; height: 22px; border-radius: 5px; background: var(--logo); color: var(--bg); display: grid; place-items: center; font-size: 12px; }
 .nav { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 6px; color: var(--nav); cursor: pointer; user-select: none; font-weight: 500; min-height: 30px; transition: background 0.1s; }
 .nav:hover { background: var(--hover); }
