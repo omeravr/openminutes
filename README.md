@@ -35,7 +35,7 @@ Audio, transcripts and data never leave the machine. With AI set to Local, nothi
 
 Apple Silicon Mac, macOS 14.4+.
 
-1. Open `OpenMinutes.dmg` and drag OpenMinutes to Applications.
+1. Download `OpenMinutes-vX.Y.Z.dmg` from the [latest release](https://github.com/omeravr/openminutes/releases/latest), open it and drag OpenMinutes to Applications.
 2. Open it. The first time, macOS may block it: System Settings > Privacy & Security > "Open Anyway".
 3. Follow the setup: speech models download (~6GB), allow microphone, system audio and calendar, connect your Google or Outlook calendar (macOS Internet Accounts), pick AI (Claude or local with Ollama), connect Claude Code / Codex, choose a backup folder.
 
