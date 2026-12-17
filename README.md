@@ -39,6 +39,8 @@ Apple Silicon Mac, macOS 14.4+.
 2. Open it. The first time, macOS may block it: System Settings > Privacy & Security > "Open Anyway".
 3. Follow the setup: speech models download (~6GB), allow microphone, system audio and calendar, connect your Google or Outlook calendar (macOS Internet Accounts), pick AI (Claude or local with Ollama), connect Claude Code / Codex, choose a backup folder.
 
+Updates: when a new release is out, the sidebar shows "Update to X.Y.Z" (also Settings > Updates). One click downloads it, replaces the app and reopens it.
+
 Everything (Node, whisper.cpp, server, UI) is inside the app. Moving to a new Mac: point setup at your backup folder and restore.
 
 ### From source
