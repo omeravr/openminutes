@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { api, useApi, useFlash, navigate, fmtDate, fmtTime } from '../api';
 import { toast } from '../App';
-import { ConnectCalendar, AccessibilityRow, RestoreButton, BACKUP_COPY, type Backup } from './Setup';
+import { ConnectCalendar, AccessibilityRow, RestoreButton, DriveRow, BACKUP_COPY, type Backup } from './Setup';
 
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -16,6 +16,7 @@ function BackupSection({ dir, set }: { dir: string; set: (patch: any) => Promise
   const choose = () => run('choose', async () => { const r = await api('/backup/choose', { body: { save: true } }); if (!r.cancelled) await set({ backupDir: r.dir }); });
   const spin = (k: string) => busy === k && <Loader2 size={13} className="spin" />;
   return (<>
+    <DriveRow />
     <div className="setting">
       <div style={{ minWidth: 0 }}><div>Backup folder</div><div className="d">{BACKUP_COPY}</div></div>
       <button className="btn" disabled={!!busy} onClick={choose}>{spin('choose')}Choose folder...</button>

@@ -14,6 +14,7 @@ import { ask } from './ai.js';
 import { saveLinksForPage, saveLinks, resolveOrCreate, backlinks, suggest, listPeople, getPerson, journal, appendToJournal, graph, exportMarkdown } from './links.js';
 import { stopServers } from './whisper.js';
 import { checkUpdate, installUpdate } from './update.js';
+import { driveStatus, connect as driveConnect, callback as driveCallback, disconnect as driveDisconnect, listDriveBackups, uploadBackup, restoreFromDrive } from './gdrive.js';
 
 const routes = [];
 const route = (method, pattern, fn) => routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), fn });
@@ -236,6 +237,12 @@ route('POST', '/api/setup/done', () => { setSettings({ setupDone: true }); retur
 route('PATCH', '/api/settings', (_p, b) => setSettings(b));
 route('GET', '/api/update', (_p, _b, req) => checkUpdate(new URL(req.url, 'http://x').searchParams.has('force')));
 route('POST', '/api/update/install', () => installUpdate());
+route('GET', '/api/gdrive', async () => ({ ...driveStatus(), backups: await listDriveBackups().catch(() => []) }));
+route('POST', '/api/gdrive/connect', () => driveConnect());
+route('GET', '/api/gdrive/callback', async (_p, _b, req, res) => { await driveCallback(new URL(req.url, 'http://x'), res); return null; });
+route('POST', '/api/gdrive/disconnect', () => driveDisconnect());
+route('POST', '/api/gdrive/backup', () => uploadBackup());
+route('POST', '/api/gdrive/restore', (_p, b) => restoreFromDrive(b?.id));
 
 // ---- second brain: links, backlinks, people, journal, graph, Markdown export (server/src/links.js)
 const qp = (req, k) => new URL(req.url, 'http://x').searchParams.get(k) || '';

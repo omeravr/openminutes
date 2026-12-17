@@ -36,6 +36,10 @@ cp -R server/src server/bin server/package.json server/package-lock.json "$R/app
 (cd "$R/app/server" && "$R/bin/node" "$WORK/node-$NODE_V-darwin-arm64/lib/node_modules/npm/bin/npm-cli.js" ci --omit=dev --silent)
 cp -R web/dist "$R/app/web/"
 echo "${OM_VERSION:-0.1.0}" > "$R/app/VERSION"  # in-app updates compare against this
+# Google sign-in client for Drive backups: CI passes it as secrets, local builds use google-client.json
+if [ -n "${OM_GOOGLE_CLIENT_ID:-}" ]; then
+  printf '{"client_id":"%s","client_secret":"%s"}' "$OM_GOOGLE_CLIENT_ID" "$OM_GOOGLE_CLIENT_SECRET" > "$R/app/google-client.json"
+elif [ -f google-client.json ]; then cp google-client.json "$R/app/"; fi
 
 # sign everything inside out, with the first signing identity found (ad hoc if none)
 ID=$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application|Apple Development/{print $2; exit}')

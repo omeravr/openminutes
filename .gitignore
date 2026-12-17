@@ -3,3 +3,4 @@ web/dist/
 native/om-audio
 .DS_Store
 dist/
+google-client.json

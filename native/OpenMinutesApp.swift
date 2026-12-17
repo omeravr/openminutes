@@ -44,6 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         let logDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenMinutes")
         try? FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
         let log = logDir.appendingPathComponent("server.log")
+        // keep the log small: past 10 MB the current one becomes server.log.1 (one old copy)
+        if let size = (try? FileManager.default.attributesOfItem(atPath: log.path))?[.size] as? Int, size > 10_000_000 {
+            let old = logDir.appendingPathComponent("server.log.1")
+            try? FileManager.default.removeItem(at: old)
+            try? FileManager.default.moveItem(at: log, to: old)
+        }
         if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
         if let h = try? FileHandle(forWritingTo: log) { h.seekToEndOfFile(); p.standardOutput = h; p.standardError = h }
         // relaunch the server if it exits (crash, or a restore asking for a restart), unless the app is quitting

@@ -365,6 +365,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .setup-field .input { padding: 8px 11px; font-weight: 400; }
 .setup-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .setup-row, .setup-choice { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elev); text-align: left; width: 100%; }
+.setup-row + .setup-row { margin-top: 8px; }
 .setup-row + .setup-field { margin-top: 16px; }
 .setup-row .t, .setup-choice .t { font-weight: 500; }
 .setup-row .d, .setup-choice .d { color: var(--muted); font-size: 12.5px; line-height: 1.45; }

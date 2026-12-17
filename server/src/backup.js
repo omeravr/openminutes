@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { db, getSettings, setSettings } from './db.js';
 import { DATA_DIR } from './config.js';
+import { driveStatus, uploadBackup } from './gdrive.js';
 
 const KEEP = 7;
 const DAY = 24 * 3600e3;
@@ -36,9 +37,10 @@ export function chooseFolder(prompt = 'Choose where OpenMinutes keeps its backup
 }
 
 // Restore replaces the database: stage the file, then exit so the app restarts the server, which swaps it in.
-export function restore(file) {
+// backupDir: the folder to keep backing up to afterwards ('' keeps the restored database's own setting)
+export function restore(file, backupDir = path.dirname(path.dirname(file))) {
   if (!/^openminutes-.*\.db$/.test(path.basename(file)) || !fs.existsSync(file)) throw new Error('Not an OpenMinutes backup');
-  fs.writeFileSync(`${PENDING_RESTORE}.json`, JSON.stringify({ backupDir: path.dirname(path.dirname(file)) }));
+  fs.writeFileSync(`${PENDING_RESTORE}.json`, JSON.stringify({ backupDir }));
   fs.copyFileSync(file, PENDING_RESTORE);
   setTimeout(() => process.exit(0), 300);
   return { restarting: true };
@@ -50,6 +52,8 @@ export function startBackups() {
     if (s.backupDir && Date.now() - Date.parse(s.lastBackupAt || 0) > DAY) {
       try { backupNow(); } catch (e) { console.error('backup failed:', e.message); }
     }
+    const d = driveStatus();
+    if (d.connected && Date.now() - Date.parse(d.lastUploadAt || 0) > DAY) uploadBackup().catch((e) => console.error('drive backup failed:', e.message));
   };
   setTimeout(tick, 60e3).unref();
   setInterval(tick, 3600e3).unref();

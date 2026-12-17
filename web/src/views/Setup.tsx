@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, Check, Users, Copy, Loader2, Mic, Calendar, Volume2, Sparkles, Cloud, Lock, AudioLines, Download, PartyPopper, Hand, HardDrive, Terminal } from 'lucide-react';
-import { api, useEvent, useFlash, fmtDate, fmtTime } from '../api';
+import { api, useApi, useEvent, useFlash, fmtDate, fmtTime } from '../api';
 
 type Perm = 'granted' | 'ask' | 'denied';
 type Model = { id: string; label: string; size: number; present: boolean; bytes?: number; total?: number; done?: boolean; error?: string };
@@ -67,19 +67,19 @@ export function ConnectCalendar() {
   );
 }
 
-export const BACKUP_COPY = 'Daily backup of your tasks, pages, meetings, transcripts and summaries (not audio) into a folder. Pick a Google Drive, iCloud Drive, OneDrive or Dropbox folder to have it in the cloud and on your next Mac.';
+export const BACKUP_COPY = 'Daily backup of your tasks, pages, meetings, transcripts and summaries (not audio), so you have it in the cloud and on your next Mac. Connect Google Drive, or pick any folder (iCloud Drive, OneDrive, Dropbox).';
 export type Backup = { file: string; name: string; size: number; at: string };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Restore with an inline confirm. The server exits after staging the file and the app relaunches it, so wait for it, then reload.
-export function RestoreButton({ file, primary }: { file: string; primary?: boolean }) {
+export function RestoreButton({ file, id, primary }: { file?: string; id?: string; primary?: boolean }) {
   const [arm, setArm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const restore = async () => {
     setBusy(true); setErr('');
     try {
-      await api('/backup/restore', { body: { file } });
+      await (id ? api('/gdrive/restore', { body: { id } }) : api('/backup/restore', { body: { file } }));
       await wait(1000);
       for (let i = 0; ; i++) {
         try { await api('/status'); break; } catch { if (i > 120) throw new Error('OpenMinutes did not come back. Quit and reopen it.'); await wait(500); }
@@ -93,6 +93,38 @@ export function RestoreButton({ file, primary }: { file: string; primary?: boole
         : arm ? <><span className="small muted">Replace everything in OpenMinutes with this backup?</span><button className="btn sm danger-solid" onClick={restore}>Restore</button><button className="btn sm ghost" onClick={() => setArm(false)}>Cancel</button></>
         : <button className={`btn sm${primary ? ' primary' : ''}`} onClick={() => setArm(true)}>Restore</button>}
       {err && <div className="setup-err" style={{ flexBasis: '100%', textAlign: 'right' }}>{err}</div>}
+    </div>
+  );
+}
+
+type Drive = { configured: boolean; connected: boolean; email: string; lastUploadAt: string; backups: { id: string; name: string; size: number; at: string }[] };
+
+// Google Drive backups: one click opens Google sign-in in the browser; the page reloads its state when sign-in completes
+export function DriveRow({ restore }: { restore?: boolean }) {
+  const { data: d, reload } = useApi<Drive>('/gdrive');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  useEvent('setup', (e) => { if (e?.drive) reload(); });
+  const run = async (k: string, f: () => Promise<any>) => { setBusy(k); setErr(''); try { await f(); reload(); } catch (e: any) { setErr(e.message); } setBusy(''); };
+  if (!d?.configured) return null;
+  const spin = (k: string) => busy === k && <Loader2 size={13} className="spin" />;
+  const latest = d.backups[0];
+  return (
+    <div className="setup-row">
+      <div className="setup-ico"><Cloud size={16} /></div>
+      <div className="grow" style={{ minWidth: 0 }}>
+        <div className="t">{d.connected ? `Google Drive: ${d.email}` : 'Google Drive'}</div>
+        <div className="d">{!d.connected ? (restore ? 'Sign in to restore from your Drive backup.' : 'Daily backup to your Google Drive. One click to sign in.')
+          : restore ? (latest ? `Backup from ${fmtDate(latest.at)}, ${fmtTime(latest.at)}` : 'No OpenMinutes backups in this Drive yet.')
+          : `Last upload: ${d.lastUploadAt ? `${fmtDate(d.lastUploadAt)}, ${fmtTime(d.lastUploadAt)}` : 'not yet'}`}</div>
+        {err && <div className="setup-err">{err}</div>}
+      </div>
+      {!d.connected ? <button className="btn sm primary" disabled={!!busy} onClick={() => run('connect', () => api('/gdrive/connect', { method: 'POST' }))}>{spin('connect')}Connect</button>
+        : restore ? (latest && <RestoreButton id={latest.id} primary />)
+        : <div className="row" style={{ gap: 6 }}>
+            <button className="btn sm ghost" disabled={!!busy} onClick={() => run('off', () => api('/gdrive/disconnect', { method: 'POST' }))}>Disconnect</button>
+            <button className="btn sm" disabled={!!busy} onClick={() => run('now', () => api('/gdrive/backup', { method: 'POST' }))}>{spin('now')}Back up now</button>
+          </div>}
     </div>
   );
 }
@@ -197,6 +229,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
           <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && next()} />
         </label>
         <p className="faint small">Used for your own lines in transcripts and for your action items.</p>
+        <div style={{ marginTop: 14 }}><DriveRow restore /></div>
         {!found ? <button className="btn ghost sm" style={{ marginTop: 14, marginLeft: -8 }} disabled={!!busy} onClick={() => choose(false)}>{busy === 'choose' && <Loader2 size={13} className="spin" />}Moving from another Mac? Restore from backup</button>
           : found.backups.length ? (
             <div className="setup-row" style={{ marginTop: 16 }}>
@@ -305,6 +338,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
         <div className="setup-hero"><HardDrive size={26} /></div>
         <h1>Backup</h1>
         <p className="sub">{BACKUP_COPY}</p>
+        <DriveRow />
         <div className="setup-row">
           <div className="grow"><div className="t">{s.backupDir ? 'Backing up to' : 'No backup folder yet'}</div>{s.backupDir && <div className="d ellipsis" dir="ltr">{s.backupDir}</div>}</div>
           {s.backupDir && <span className="setup-ok"><Check size={14} strokeWidth={3} /></span>}
