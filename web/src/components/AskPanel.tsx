@@ -3,7 +3,7 @@ import { Sparkles, X, ArrowUp } from 'lucide-react';
 import { api } from '../api';
 import { press } from './Sidebar';
 
-const SUGGESTIONS = ['What did I commit to this week?', 'Summarize my last meeting', 'Which tasks are overdue?', 'What was decided about the EKS upgrade?'];
+const SUGGESTIONS = ['What did I commit to this week?', 'Summarize my last meeting', 'Which tasks are overdue?', 'What was decided about the launch plan?'];
 
 export default function AskPanel({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');

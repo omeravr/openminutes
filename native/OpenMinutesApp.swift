@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         if (try? Data(contentsOf: base.appendingPathComponent("api/status"))) != nil { return }  // already running (dev)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: node)
-        p.arguments = ["--use-system-ca", "src/index.js"]  // trust the Mac keychain (corporate TLS inspection)
+        p.arguments = ["--use-system-ca", "src/index.js"]  // trust the Mac keychain (networks with TLS inspection)
         p.currentDirectoryURL = URL(fileURLWithPath: dir)
         var env = ProcessInfo.processInfo.environment
         env["OM_AUDIO"] = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/om-audio").path

@@ -15,7 +15,7 @@ const link = (href, text) => ({ type: 'link', href, content: [txt(text)] });
 
 test('parseLinks finds in-app links, typed [[Name]] and table cells, deduped', () => {
   const blocks = [
-    { type: 'paragraph', content: [txt('see '), link('#/page/abc', 'Plan'), txt(' and [[Dana Levi]] or [[ALB rollout|the rollout]]')] },
+    { type: 'paragraph', content: [txt('see '), link('#/page/abc', 'Plan'), txt(' and [[Dana Levi]] or [[Launch plan|the rollout]]')] },
     { type: 'bulletListItem', content: [link('#/person/Dana%20Levi', 'Dana'), link('#/tasks/t1', 'Fix'), link('#/meeting/m1?tab=notes', 'Sync')],
       children: [{ type: 'paragraph', content: [txt('[[dana levi]] again'), link('#/wiki/New%20Idea', 'New Idea')] }] },
     { type: 'table', content: { rows: [{ cells: [[txt('[[Cell Page]]')], { content: [link('#/page/xyz', 'X')] }] }] } },
@@ -24,7 +24,7 @@ test('parseLinks finds in-app links, typed [[Name]] and table cells, deduped', (
   assert.deepEqual(parseLinks(blocks), [
     { kind: 'page', id: 'abc' },
     { kind: 'wiki', id: 'Dana Levi' },
-    { kind: 'wiki', id: 'ALB rollout' },
+    { kind: 'wiki', id: 'Launch plan' },
     { kind: 'person', id: 'Dana Levi' },
     { kind: 'task', id: 't1' },
     { kind: 'meeting', id: 'm1' },

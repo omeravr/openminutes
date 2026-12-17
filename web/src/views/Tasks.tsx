@@ -16,7 +16,7 @@ export const PRIORITIES = [
   { id: 'low', label: 'Low', color: 'gray' },
 ];
 
-// "Fix ALB @dana #web !high tomorrow ABC-123" -> fields
+// "Fix login @dana #web !high tomorrow ABC-123" -> fields
 export function parseQuick(s: string) {
   const out: any = {};
   let t = s;
