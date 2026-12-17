@@ -1,0 +1,19 @@
+{
+  "name": "openminutes-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/pipeline.test.js test/links.test.js",
+    "test:e2e": "node --test --test-timeout=600000 test/e2e.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "node-ical": "^0.27.7",
+    "sherpa-onnx-node": "^2.0.4",
+    "zod": "^4.6.7"
+  },
+  "bin": {
+    "openminutes-mcp": "bin/openminutes-mcp.js"
+  }
+}

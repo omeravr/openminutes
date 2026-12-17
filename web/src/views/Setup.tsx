@@ -1,0 +1,338 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowLeft, Check, Users, Copy, Loader2, Mic, Calendar, Volume2, Sparkles, Cloud, Lock, AudioLines, Download, PartyPopper, Hand, HardDrive, Terminal } from 'lucide-react';
+import { api, useEvent, useFlash, fmtDate, fmtTime } from '../api';
+
+type Perm = 'granted' | 'ask' | 'denied';
+type Model = { id: string; label: string; size: number; present: boolean; bytes?: number; total?: number; done?: boolean; error?: string };
+type Status = { done: boolean; name: string; engine: boolean; brew: boolean; claude: boolean; codex: boolean; ollama: boolean; permissions: { microphone: Perm; calendar: Perm; systemAudio: Perm; accessibility?: Perm }; models: Model[] };
+
+const STEPS = ['welcome', 'engine', 'models', 'permissions', 'calendar', 'ai', 'backup', 'done'] as const;
+type Step = (typeof STEPS)[number];
+const BREW = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"';
+const gb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`);
+const have = (m: Model) => m.present || !!m.done;
+
+// Google / Outlook / Exchange through macOS Internet Accounts; used by the setup wizard and Settings
+// Optional: macOS returns at once and opens System Settings > Accessibility, so the user flips it on and checks again
+export function AccessibilityRow() {
+  const [state, setState] = useState<Perm | null>(null);
+  const [asked, setAsked] = useState(false);
+  const load = () => api<Status>('/setup').then((x) => setState(x.permissions.accessibility || 'ask')).catch(() => {});
+  useEffect(() => { load(); }, []);
+  if (!state) return null;
+  return (
+    <div className="setup-row">
+      <div className="setup-ico"><Users size={16} /></div>
+      <div className="grow">
+        <div className="t">Know who's on the call</div>
+        <div className="d">{asked && state !== 'granted'
+          ? <>Turn on OpenMinutes in the list, then <a href="#" onClick={(e) => { e.preventDefault(); load(); }}>Check again</a></>
+          : 'Reads names from the Zoom, Teams or Slack call window so speakers get real names. Optional.'}</div>
+      </div>
+      {state === 'granted'
+        ? <span className="setup-ok"><Check size={14} strokeWidth={3} /></span>
+        : <button className="btn sm" onClick={() => api('/setup/permission/accessibility', { method: 'POST' }).catch(() => {}).then(() => setAsked(true))}>Allow</button>}
+    </div>
+  );
+}
+
+export function ConnectCalendar() {
+  const [perm, setPerm] = useState<Perm | null>(null);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const loadPerm = () => api<Status>('/setup').then((x) => setPerm(x.permissions.calendar)).catch(() => {});
+  useEffect(() => { loadPerm(); }, []);
+  const run = async (k: string, f: () => Promise<any>) => { setBusy(k); setMsg(''); try { await f(); } catch (e: any) { setMsg(e.message); } setBusy(''); };
+  const check = () => run('check', async () => {
+    await api('/calendar/sync', { method: 'POST', body: { force: false } });
+    const now = Date.now(), evs = await api<any[]>(`/calendar?from=${new Date(now).toISOString()}&to=${new Date(now + 14 * 86400e3).toISOString()}`);
+    setMsg(evs.length ? `Found ${evs.length} upcoming event${evs.length === 1 ? '' : 's'} in the next two weeks.` : 'No upcoming events found yet. Make sure Calendars is turned on for the account, then try again.');
+  });
+  return (
+    <div className="setup-row" style={{ alignItems: 'flex-start' }}>
+      <div className="setup-ico"><Calendar size={16} /></div>
+      <div className="grow">
+        <div className="t">Connect Google or Outlook calendar</div>
+        <div className="d">Add your Google, Outlook or Exchange account in macOS Internet Accounts, turn on Calendars, and OpenMinutes picks it up automatically.</div>
+        <div className="row wrap" style={{ gap: 6, marginTop: 10 }}>
+          {perm && perm !== 'granted' && <button className="btn sm primary" disabled={!!busy} onClick={() => run('perm', async () => { await api('/setup/permission/calendar', { method: 'POST' }); await loadPerm(); })}>{busy === 'perm' && <Loader2 size={13} className="spin" />}Allow calendar access</button>}
+          <button className={`btn sm ${perm === 'granted' ? 'primary' : ''}`} disabled={!!busy} onClick={() => run('open', () => api('/setup/open-accounts', { method: 'POST' }))}>Open Internet Accounts</button>
+          <button className="btn sm ghost" disabled={!!busy} onClick={check}>{busy === 'check' && <Loader2 size={13} className="spin" />}I've added it</button>
+        </div>
+        {perm === 'denied' && <div className="d" style={{ marginTop: 8 }}>Calendar access is turned off. Open System Settings &gt; Privacy &amp; Security &gt; Calendars to turn it on.</div>}
+        {busy === 'check' && <div className="d" style={{ marginTop: 8 }}>Checking your calendars...</div>}
+        {msg && <div className="d" style={{ marginTop: 8 }}>{msg}</div>}
+      </div>
+    </div>
+  );
+}
+
+export const BACKUP_COPY = 'Daily backup of your tasks, pages, meetings, transcripts and summaries (not audio) into a folder. Pick a Google Drive, iCloud Drive, OneDrive or Dropbox folder to have it in the cloud and on your next Mac.';
+export type Backup = { file: string; name: string; size: number; at: string };
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Restore with an inline confirm. The server exits after staging the file and the app relaunches it, so wait for it, then reload.
+export function RestoreButton({ file, primary }: { file: string; primary?: boolean }) {
+  const [arm, setArm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const restore = async () => {
+    setBusy(true); setErr('');
+    try {
+      await api('/backup/restore', { body: { file } });
+      await wait(1000);
+      for (let i = 0; ; i++) {
+        try { await api('/status'); break; } catch { if (i > 120) throw new Error('OpenMinutes did not come back. Quit and reopen it.'); await wait(500); }
+      }
+      location.reload();
+    } catch (e: any) { setErr(e.message); setBusy(false); setArm(false); }
+  };
+  return (
+    <div className="row wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
+      {busy ? <span className="row small muted" style={{ gap: 6 }}><Loader2 size={13} className="spin" />Restoring...</span>
+        : arm ? <><span className="small muted">Replace everything in OpenMinutes with this backup?</span><button className="btn sm danger-solid" onClick={restore}>Restore</button><button className="btn sm ghost" onClick={() => setArm(false)}>Cancel</button></>
+        : <button className={`btn sm${primary ? ' primary' : ''}`} onClick={() => setArm(true)}>Restore</button>}
+      {err && <div className="setup-err" style={{ flexBasis: '100%', textAlign: 'right' }}>{err}</div>}
+    </div>
+  );
+}
+
+export default function Setup({ onDone, canClose, onClose }: { onDone: () => void; canClose?: boolean; onClose?: () => void }) {
+  useEffect(() => {
+    if (!canClose) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose?.();
+    addEventListener('keydown', k); return () => removeEventListener('keydown', k);
+  }, [canClose]);
+  const [st, setSt] = useState<Status | null>(null);
+  const [s, setS] = useState<any>(null);
+  const [step, setStep] = useState<Step>('welcome');
+  const [name, setName] = useState('');
+  const [err, setErr] = useState('');
+  const [engineLine, setEngineLine] = useState<string | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [copied, setCopied] = useFlash();
+  const [busy, setBusy] = useState('');
+  const [found, setFound] = useState<{ dir: string; backups: Backup[] } | null>(null);
+  const [agents, setAgents] = useState<{ claude?: boolean; codex?: boolean } | null>(null);
+
+  const load = () => api<Status>('/setup').then((x) => { setSt(x); return x; }).catch((e) => { setErr(e.message); return null; });
+  useEffect(() => {
+    load().then((x) => x && setName(x.name));
+    api('/settings').then(setS).catch((e) => setErr(e.message));
+  }, []);
+
+  useEvent('setup', (d) => {
+    if (d.model) setSt((x) => x && { ...x, models: x.models.map((m) => (m.id === d.model ? { ...m, ...d } : m)) });
+    if (d.engine === 'installing') setEngineLine(d.line || '');
+    if (d.engine === 'done') { setEngineLine(null); load(); }
+    if (d.engine === 'failed') { setEngineLine(null); setErr('The install did not finish. Check your internet connection and try again.'); }
+  });
+
+  if (!st || !s) return <div className="setup">{err && <div className="setup-err">{err}</div>}</div>;
+
+  const p = st.permissions;
+  const totalSize = st.models.reduce((a, m) => a + m.size, 0);
+  const gotSize = st.models.reduce((a, m) => a + (have(m) ? m.size : m.bytes && m.total ? (m.bytes / m.total) * m.size : 0), 0);
+  const downloading = st.models.some((m) => !have(m) && m.bytes !== undefined && !m.error);
+  const modelErr = st.models.find((m) => m.error)?.error;
+  const started = st.models.some((m) => !m.present && (m.bytes !== undefined || m.done || m.error));
+  const satisfied: Partial<Record<Step, boolean>> = {
+    engine: st.engine,
+    models: st.models.every(have),
+    permissions: p.microphone === 'granted' && p.calendar === 'granted' && p.systemAudio === 'granted',
+    backup: !!s.backupDir,
+  };
+
+  const save = async (patch: any) => {
+    setS({ ...s, ...patch });
+    try { await api('/settings', { method: 'PATCH', body: patch }); } catch (e: any) { setErr(e.message); }
+  };
+  const i = STEPS.indexOf(step);
+  const go = (to: Step) => { setErr(''); setStep(to); };
+  const next = async () => {
+    if (step === 'welcome' && name.trim() && name.trim() !== s.myName) await save({ myName: name.trim() });
+    go(STEPS.slice(i + 1).find((x) => !satisfied[x]) || 'done');
+  };
+  const finish = async () => {
+    try { await api('/setup/done', { method: 'POST' }); onDone(); } catch (e: any) { setErr(e.message); }
+  };
+  const allow = async (kind: 'mic' | 'calendar' | 'system') => {
+    setAsking(kind); setErr('');
+    try { await api(`/setup/permission/${kind}`, { method: 'POST' }); await load(); } catch (e: any) { setErr(e.message); }
+    setAsking(null);
+  };
+  const install = async () => {
+    setErr(''); setEngineLine('');
+    try { const r = await api('/setup/engine', { method: 'POST' }); if (r.error) { setErr(r.error); setEngineLine(null); } } catch (e: any) { setErr(e.message); setEngineLine(null); }
+  };
+  const run = async (k: string, f: () => Promise<any>) => { setBusy(k); setErr(''); try { await f(); } catch (e: any) { setErr(e.message); } setBusy(''); };
+  const choose = (saveIt: boolean) => run('choose', async () => {
+    const r = await api('/backup/choose', { body: { save: saveIt } });
+    if (r.cancelled) return;
+    if (saveIt) setS((x: any) => ({ ...x, backupDir: r.dir })); else setFound(r);
+  });
+  const download = async () => {
+    setErr('');
+    setSt({ ...st, models: st.models.map((m) => (have(m) ? m : { ...m, bytes: 0, error: undefined })) });
+    try { await api('/setup/models', { method: 'POST' }); } catch (e: any) { setErr(e.message); }
+  };
+
+  const perm = (kind: 'mic' | 'calendar' | 'system', state: Perm, icon: ReactNode, title: string, desc: string) => (
+    <div className="setup-row" key={kind}>
+      <div className="setup-ico">{icon}</div>
+      <div className="grow"><div className="t">{title}</div><div className="d">{state === 'denied' ? 'Turned off. Open System Settings > Privacy & Security to turn it on.' : desc}</div></div>
+      {state === 'granted'
+        ? <span className="setup-ok"><Check size={14} strokeWidth={3} /></span>
+        : <button className="btn sm" disabled={!!asking} onClick={() => allow(kind)}>{asking === kind ? <Loader2 size={13} className="spin" /> : null}{asking === kind ? 'Waiting' : 'Allow'}</button>}
+    </div>
+  );
+
+  const body = (() => {
+    switch (step) {
+      case 'welcome': return (<>
+        <div className="setup-hero"><Hand size={26} /></div>
+        <h1>Welcome to OpenMinutes</h1>
+        <p className="sub">Record your meetings, get transcripts and notes. Everything runs on this Mac.</p>
+        <label className="setup-field">What should we call you?
+          <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && next()} />
+        </label>
+        <p className="faint small">Used for your own lines in transcripts and for your action items.</p>
+        {!found ? <button className="btn ghost sm" style={{ marginTop: 14, marginLeft: -8 }} disabled={!!busy} onClick={() => choose(false)}>{busy === 'choose' && <Loader2 size={13} className="spin" />}Moving from another Mac? Restore from backup</button>
+          : found.backups.length ? (
+            <div className="setup-row" style={{ marginTop: 16 }}>
+              <div className="setup-ico"><HardDrive size={16} /></div>
+              <div className="grow"><div className="t">Backup from {fmtDate(found.backups[0].at)}, {fmtTime(found.backups[0].at)}</div><div className="d ellipsis" dir="ltr">{found.dir}</div></div>
+              <RestoreButton file={found.backups[0].file} primary />
+            </div>
+          ) : <p className="small muted" style={{ marginTop: 14 }}>No OpenMinutes backups in {found.dir}. <button className="btn ghost sm" style={{ marginLeft: -8 }} disabled={!!busy} onClick={() => choose(false)}>Choose another folder</button></p>}
+      </>);
+      case 'engine': return (<>
+        <div className="setup-hero"><AudioLines size={26} /></div>
+        <h1>Speech engine</h1>
+        <p className="sub">OpenMinutes turns speech into text with whisper.cpp, installed through Homebrew.</p>
+        {st.engine ? <div className="setup-row"><div className="grow t">whisper.cpp is installed</div><span className="setup-ok"><Check size={14} strokeWidth={3} /></span></div>
+          : !st.brew ? (<>
+            <p>Homebrew is needed first. Paste this in Terminal, then come back:</p>
+            <div className="setup-cmd"><code>{BREW}</code><button className="btn sm" onClick={() => { navigator.clipboard.writeText(BREW); setCopied('brew'); }}>{copied ? <Check size={13} /> : <Copy size={13} />}{copied ? 'Copied' : 'Copy'}</button></div>
+            <button className="btn" onClick={() => load()}>Check again</button>
+          </>) : engineLine !== null ? (
+            <div className="setup-row"><Loader2 size={16} className="spin" /><div className="grow"><div className="t">Installing, this takes a few minutes</div><div className="d ellipsis">{engineLine || 'Starting'}</div></div></div>
+          ) : <button className="btn primary" onClick={install}><Download size={14} />Install speech engine</button>}
+      </>);
+      case 'models': return (<>
+        <div className="setup-hero"><Download size={26} /></div>
+        <h1>Download models</h1>
+        <p className="sub">One time download, about {gb(totalSize)}. After that everything works offline.</p>
+        <div className="setup-list">
+          {st.models.map((m) => <div key={m.id} className="setup-mrow"><span className="grow">{m.label}</span><span className="faint">{gb(m.size)}</span>{have(m) ? <Check size={14} className="setup-green" /> : <span style={{ width: 14 }} />}</div>)}
+        </div>
+        {satisfied.models ? <div className="inline-ok" style={{ padding: 0 }}><Check size={14} />All models are ready</div>
+          : started ? (<div>
+            <div className="progress"><div style={{ width: `${(gotSize / totalSize) * 100}%` }} /></div>
+            <div className="row small muted" style={{ marginTop: 6 }}><span>{gb(gotSize)} of {gb(totalSize)}</span><span className="spacer" />{downloading ? <span>{Math.floor((gotSize / totalSize) * 100)}%</span> : <button className="btn sm" onClick={download}>Resume</button>}</div>
+            {modelErr && <div className="setup-err">{modelErr}</div>}
+          </div>) : <button className="btn primary" onClick={download}><Download size={14} />Download</button>}
+      </>);
+      case 'permissions': return (<>
+        <div className="setup-hero"><Lock size={26} /></div>
+        <h1>Permissions</h1>
+        <p className="sub">macOS will ask you to confirm each one.</p>
+        <div className="setup-list">
+          {perm('mic', p.microphone, <Mic size={16} />, 'Microphone', 'To hear you in meetings.')}
+          {perm('calendar', p.calendar, <Calendar size={16} />, 'Calendar', 'To name meetings and know who is in them.')}
+          {perm('system', p.systemAudio, <Volume2 size={16} />, 'System audio', 'To hear the other people on the call.')}
+          <AccessibilityRow />
+        </div>
+      </>);
+      case 'calendar': return (<>
+        <div className="setup-hero"><Calendar size={26} /></div>
+        <h1>Calendar</h1>
+        <p className="sub">See who is in each meeting and get meetings named for you.</p>
+        <ConnectCalendar />
+        <div className="peek-h" style={{ marginTop: 20 }}>Other ways</div>
+        {st.claude && <div className="setup-row">
+          <div className="grow"><div className="t">Outlook via Claude</div><div className="d">Reads your Outlook calendar hourly through Claude, read only.</div></div>
+          <input type="checkbox" className="toggle" checked={!!s.outlookViaClaude} onChange={(e) => save({ outlookViaClaude: e.target.checked })} />
+        </div>}
+        <label className="setup-field">Outlook calendar link (optional)
+          <input className="input" defaultValue={s.icsUrl} placeholder="https://outlook.office365.com/owa/calendar/.../calendar.ics" onBlur={(e) => e.target.value.trim() !== (s.icsUrl || '') && save({ icsUrl: e.target.value.trim() })} />
+        </label>
+        <p className="faint small">Outlook on the web: Settings &gt; Calendar &gt; Shared calendars &gt; Publish, then copy the ICS link.</p>
+      </>);
+      case 'ai': {
+        const opts: [string, ReactNode, string, string, boolean][] = [
+          ['auto', <Sparkles size={16} />, 'Auto', st.claude ? 'Uses Claude, since it is installed.' : 'Uses Local, since Claude is not installed.', true],
+          ['claude', <Cloud size={16} />, 'Claude', st.claude ? 'Best notes. Runs through your Claude login.' : 'Needs Claude Code installed.', st.claude],
+          ['local', <Lock size={16} />, 'Local, private', 'Runs on this Mac with Ollama, nothing leaves it. The model downloads the first time you use it.', true],
+        ];
+        return (<>
+          <div className="setup-hero"><Sparkles size={26} /></div>
+          <h1>AI for notes</h1>
+          <p className="sub">Writes summaries and action items, and answers questions about your meetings.</p>
+          <div className="setup-list">
+            {opts.map(([v, icon, t, d, ok]) => (
+              <button key={v} className={`setup-choice${s.aiProvider === v ? ' on' : ''}`} disabled={!ok} onClick={() => save({ aiProvider: v })}>
+                <div className="setup-ico">{icon}</div><div className="grow"><div className="t">{t}</div><div className="d">{d}</div></div>
+                <span className="setup-radio" />
+              </button>
+            ))}
+          </div>
+          {s.aiProvider === 'local' && !st.ollama && <div className="setup-row" style={{ marginTop: 10 }}>
+            <div className="grow">
+              <div className="t">Ollama is not installed or not running</div><div className="d">Local AI needs Ollama. After installing, open it once.</div>
+              <div className="row wrap" style={{ gap: 6, marginTop: 10 }}>
+                <button className="btn sm primary" onClick={() => window.open('https://ollama.com/download', '_blank')}><Download size={13} />Install Ollama (free, runs AI on this Mac)</button>
+                <button className="btn sm ghost" onClick={() => load()}>Check again</button>
+              </div>
+            </div>
+          </div>}
+          {(st.claude || st.codex) && <div className="setup-row" style={{ marginTop: 20, alignItems: 'flex-start' }}>
+            <div className="setup-ico"><Terminal size={16} /></div>
+            <div className="grow">
+              <div className="t">Claude Code and Codex</div>
+              <div className="d">Let {[st.claude && 'Claude Code', st.codex && 'Codex'].filter(Boolean).join(' and ')} read and update your meetings and tasks.</div>
+              {agents && <div className="small" style={{ display: 'grid', gap: 4, marginTop: 8 }}>
+                {([['claude', 'Claude Code'], ['codex', 'Codex']] as const).filter(([k]) => k in agents).map(([k, n]) => agents[k]
+                  ? <span key={k} className="row setup-green" style={{ gap: 4 }}><Check size={13} strokeWidth={3} />{n} connected</span>
+                  : <span key={k} className="row" style={{ gap: 4, color: 'var(--red)' }}>{n} did not connect</span>)}
+              </div>}
+            </div>
+            {!(agents && Object.values(agents).every(Boolean)) && <button className="btn sm" disabled={!!busy} onClick={() => run('agents', async () => setAgents(await api('/setup/agents', { method: 'POST' })))}>{busy === 'agents' && <Loader2 size={13} className="spin" />}{agents ? 'Try again' : 'Connect'}</button>}
+          </div>}
+        </>);
+      }
+      case 'backup': return (<>
+        <div className="setup-hero"><HardDrive size={26} /></div>
+        <h1>Backup</h1>
+        <p className="sub">{BACKUP_COPY}</p>
+        <div className="setup-row">
+          <div className="grow"><div className="t">{s.backupDir ? 'Backing up to' : 'No backup folder yet'}</div>{s.backupDir && <div className="d ellipsis" dir="ltr">{s.backupDir}</div>}</div>
+          {s.backupDir && <span className="setup-ok"><Check size={14} strokeWidth={3} /></span>}
+          <button className={`btn sm${s.backupDir ? '' : ' primary'}`} disabled={!!busy} onClick={() => choose(true)}>{busy === 'choose' && <Loader2 size={13} className="spin" />}{s.backupDir ? 'Change' : 'Choose backup folder'}</button>
+        </div>
+      </>);
+      case 'done': return (<>
+        <div className="setup-hero"><PartyPopper size={26} /></div>
+        <h1>You're all set{name.trim() ? `, ${name.trim()}` : ''}</h1>
+        <p className="sub">When a call starts, OpenMinutes offers to record it. You can change anything later in Settings.</p>
+      </>);
+    }
+  })();
+
+  return (
+    <div className="setup">
+      <div className="setup-card" key={step} style={{ position: 'relative' }}>
+        {canClose && <button className="btn ghost" aria-label="Close setup" style={{ position: 'absolute', top: 12, right: 12 }} onClick={onClose}>✕</button>}
+        <div className="setup-dots">{STEPS.map((x, j) => <span key={x} className={j === i ? 'on' : j < i ? 'past' : ''} />)}</div>
+        {body}
+        {err && <div className="setup-err">{err}</div>}
+        <div className="setup-foot">
+          {i > 0 && <button className="btn ghost" onClick={() => go(STEPS[i - 1])}><ArrowLeft size={14} />Back</button>}
+          <span className="spacer" />
+          {step === 'done' ? <button className="btn primary" onClick={finish}>Start using OpenMinutes</button>
+            : <button className={`btn ${satisfied[step] || !(step in satisfied) ? 'primary' : ''}`} onClick={next}>{satisfied[step] === false ? 'Skip for now' : step === 'welcome' ? 'Get started' : 'Next'}</button>}
+        </div>
+      </div>
+    </div>
+  );
+}

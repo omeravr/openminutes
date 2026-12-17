@@ -1,0 +1,119 @@
+// First-run setup: everything the welcome wizard needs, so nobody has to open a terminal.
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFile, spawn } from 'node:child_process';
+import { MODELS_DIR, OM_AUDIO, ROOT } from './config.js';
+import { getSettings, setSettings } from './db.js';
+import { bus } from './bus.js';
+
+const K2 = 'https://github.com/k2-fsa/sherpa-onnx/releases/download';
+export const MODEL_SOURCES = [
+  { id: 'turbo', label: 'Speech recognition (Whisper large-v3-turbo)', file: 'ggml-large-v3-turbo.bin', size: 1.62e9, url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin' },
+  { id: 'hebrewLarge', label: 'Hebrew (ivrit.ai large-v3)', file: 'ggml-ivrit-large-v3.bin', size: 3.1e9, url: 'https://huggingface.co/ivrit-ai/whisper-large-v3-ggml/resolve/main/ggml-model.bin' },
+  { id: 'hebrew', label: 'Hebrew, fast (ivrit.ai turbo)', file: 'ggml-ivrit-turbo.bin', size: 1.62e9, url: 'https://huggingface.co/ivrit-ai/whisper-large-v3-turbo-ggml/resolve/main/ggml-model.bin' },
+  { id: 'vad', label: 'Speech detection (Silero)', file: 'silero_vad.onnx', size: 2.2e6, url: `${K2}/asr-models/silero_vad.onnx` },
+  { id: 'embedding', label: 'Voice recognition (CAM++)', file: '3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx', size: 2.8e7, url: `${K2}/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` },
+  { id: 'segmentation', label: 'Speaker turns (pyannote)', file: 'sherpa-onnx-pyannote-segmentation-3-0/model.onnx', size: 6e6, url: `${K2}/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2`, tar: true },
+];
+
+// the app's own PATH first (the release app ships whisper-server), then the user's login shell (claude, brew)
+const which = (cmd) => {
+  const hit = (process.env.PATH || '').split(':').map((d) => path.join(d, cmd)).find((f) => fs.existsSync(f));
+  return hit ? Promise.resolve(hit) : new Promise((res) => execFile('/bin/zsh', ['-lc', `command -v ${cmd}`], (e, out) => res(e ? null : out.trim())));
+};
+
+// Register the OpenMinutes MCP server with Claude Code and Codex when they are installed.
+export async function connectAgents() {
+  const mcp = path.join(ROOT, 'server/bin/openminutes-mcp.js');
+  const out = {};
+  const claude = await which('claude');
+  if (claude) {
+    await run(claude, ['mcp', 'remove', '-s', 'user', 'openminutes']);
+    out.claude = (await run(claude, ['mcp', 'add', '-s', 'user', 'openminutes', '--', process.execPath, '--use-system-ca', mcp])) !== null;
+  }
+  const codex = await which('codex');
+  if (codex) {
+    await run(codex, ['mcp', 'remove', 'openminutes']);
+    out.codex = (await run(codex, ['mcp', 'add', 'openminutes', '--', process.execPath, '--use-system-ca', mcp])) !== null;
+  }
+  return out;
+}
+const run = (cmd, args, timeout = 60_000) => new Promise((res) => execFile(cmd, args, { timeout }, (e, out) => res(e ? null : out)));
+
+const progress = {};  // model id -> { bytes, total, error, done }
+
+export async function setupStatus() {
+  const [engine, brew, claude, codex, perms, fullName, ollama] = await Promise.all([
+    which('whisper-server'), which('brew'), which('claude'), which('codex'), run(OM_AUDIO, ['permissions']), run('/usr/bin/id', ['-F']),
+    fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false),
+  ]);
+  let p = {};
+  try { p = JSON.parse(perms || '{}'); } catch {}
+  // AVAuthorizationStatus / EKAuthorizationStatus: 0 not asked, 1 restricted, 2 denied, 3 granted (EventKit 4 = write only)
+  const state = (v) => (v === 3 ? 'granted' : v === 0 || v === undefined ? 'ask' : 'denied');
+  const s = getSettings();
+  return {
+    done: !!s.setupDone,
+    name: s.myName || (fullName || os.userInfo().username).trim().split(/\s+/)[0],
+    engine: !!engine, brew: !!brew, claude: !!claude, codex: !!codex, ollama,
+    permissions: { accessibility: p.accessibility ? 'granted' : 'ask', microphone: state(p.microphone), calendar: state(p.calendar), systemAudio: p.systemAudio === 0 || (p.systemAudio == null || p.systemAudio === -1) && s.systemAudioOk ? 'granted' : p.systemAudio === 1 ? 'denied' : 'ask' },
+    models: MODEL_SOURCES.map((m) => ({ id: m.id, label: m.label, size: m.size, present: fs.existsSync(path.join(MODELS_DIR, m.file)), ...progress[m.id] })),
+  };
+}
+
+let downloading = null;
+export function downloadModels() {
+  downloading ||= (async () => {
+    fs.mkdirSync(MODELS_DIR, { recursive: true });
+    for (const m of MODEL_SOURCES) {
+      const dest = path.join(MODELS_DIR, m.file);
+      if (fs.existsSync(dest)) continue;
+      try { await fetchTo(m, dest); progress[m.id] = { done: true }; }
+      catch (e) { progress[m.id] = { error: String(e.message || e) }; }
+      bus.emit('setup', { model: m.id, ...progress[m.id] });
+    }
+  })().finally(() => { downloading = null; });
+  return { started: true };
+}
+
+async function fetchTo(m, dest) {
+  const r = await fetch(m.url, { redirect: 'follow' });
+  if (!r.ok || !r.body) throw new Error(`download failed (${r.status})`);
+  const total = Number(r.headers.get('content-length')) || m.size;
+  const tmp = path.join(MODELS_DIR, `.${path.basename(m.url)}.part`);
+  const out = fs.createWriteStream(tmp);
+  let bytes = 0, last = 0;
+  for await (const chunk of r.body) {
+    bytes += chunk.length;
+    if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
+    if (Date.now() - last > 500) { last = Date.now(); progress[m.id] = { bytes, total }; bus.emit('setup', { model: m.id, bytes, total }); }
+  }
+  await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+  if (m.tar) {
+    await new Promise((res, rej) => execFile('tar', ['xjf', tmp, '-C', MODELS_DIR], (e) => (e ? rej(e) : res())));
+    fs.rmSync(tmp);
+  } else fs.renameSync(tmp, dest);
+}
+
+// whisper.cpp via Homebrew; streams its output so the wizard can show it is alive
+let installing = null;
+export async function installEngine() {
+  if (installing) return { started: true };
+  const brew = await which('brew');
+  if (!brew) return { error: 'Homebrew is needed first: see https://brew.sh' };
+  installing = spawn(brew, ['install', 'whisper-cpp'], { env: { ...process.env, HOMEBREW_NO_AUTO_UPDATE: '1' } });
+  const line = (d) => bus.emit('setup', { engine: 'installing', line: String(d).trim().split('\n').pop() });
+  installing.stdout.on('data', line); installing.stderr.on('data', line);
+  installing.on('exit', (code) => { installing = null; bus.emit('setup', { engine: code === 0 ? 'done' : 'failed' }); });
+  return { started: true };
+}
+
+export async function requestPermission(kind) {
+  if (!['mic', 'calendar', 'system', 'accessibility'].includes(kind)) return { error: 'unknown permission' };
+  const out = await run(OM_AUDIO, ['request', kind], 300_000);  // waits for the user to answer the macOS prompt
+  let granted = false;
+  try { granted = !!JSON.parse(out.trim().split('\n').pop()).granted; } catch {}
+  if (kind === 'system') setSettings({ systemAudioOk: granted });
+  return { kind, granted };
+}
