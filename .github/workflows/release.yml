@@ -1,0 +1,30 @@
+name: Release
+# Push a tag like v1.2.0 to build the DMG and publish it as a GitHub release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Tag to release, e.g. v1.2.0', required: true }
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Test
+        run: cd server && npm ci && npm test
+      - name: Build DMG
+        run: OM_VERSION="${TAG#v}" ./release.sh
+      - name: Publish release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mv dist/OpenMinutes.dmg "dist/OpenMinutes-${TAG}.dmg"
+          gh release create "$TAG" "dist/OpenMinutes-${TAG}.dmg" --title "OpenMinutes ${TAG}" --generate-notes --target "$GITHUB_SHA"
