@@ -277,24 +277,26 @@ func calendar(_ days: Int) {
     let end = Calendar.current.date(byAdding: .day, value: days, to: Date())!
     let pred = store.predicateForEvents(withStart: start, end: end, calendars: nil)
     let iso = ISO8601DateFormatter()
-    let events: [[String: Any]] = store.events(matching: pred).map { e in
-        [
-            "id": e.calendarItemExternalIdentifier ?? e.eventIdentifier ?? UUID().uuidString,
-            "title": e.title ?? "",
-            "start": iso.string(from: e.startDate),
-            "end": iso.string(from: e.endDate),
-            "allDay": e.isAllDay,
-            "location": e.location ?? "",
-            "notes": String((e.notes ?? "").prefix(4000)),
-            "url": e.url?.absoluteString ?? "",
-            "calendar": e.calendar.title,
-            "account": e.calendar.source.title,
-            "organizer": e.organizer?.name ?? "",
-            "attendees": (e.attendees ?? []).map { a in
-                ["name": a.name ?? "", "email": a.url.absoluteString.replacingOccurrences(of: "mailto:", with: ""),
-                 "status": a.participantStatus.rawValue, "type": a.participantType.rawValue]
-            },
-        ]
+    // built step by step: one big literal times out the type checker on older Xcode
+    let events: [[String: Any]] = store.events(matching: pred).map { (e: EKEvent) -> [String: Any] in
+        let attendees: [[String: Any]] = (e.attendees ?? []).map { (a: EKParticipant) -> [String: Any] in
+            let email: String = a.url.absoluteString.replacingOccurrences(of: "mailto:", with: "")
+            return ["name": a.name ?? "", "email": email, "status": a.participantStatus.rawValue, "type": a.participantType.rawValue]
+        }
+        var d: [String: Any] = [:]
+        d["id"] = e.calendarItemExternalIdentifier ?? e.eventIdentifier ?? UUID().uuidString
+        d["title"] = e.title ?? ""
+        d["start"] = iso.string(from: e.startDate)
+        d["end"] = iso.string(from: e.endDate)
+        d["allDay"] = e.isAllDay
+        d["location"] = e.location ?? ""
+        d["notes"] = String((e.notes ?? "").prefix(4000))
+        d["url"] = e.url?.absoluteString ?? ""
+        d["calendar"] = e.calendar.title
+        d["account"] = e.calendar.source.title
+        d["organizer"] = e.organizer?.name ?? ""
+        d["attendees"] = attendees
+        return d
     }
     emit(["type": "calendar", "granted": true, "events": events])
 }

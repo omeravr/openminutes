@@ -13,6 +13,7 @@ import { syncCalendar, listEvents, parseEvent } from './calendar.js';
 import { ask } from './ai.js';
 import { saveLinksForPage, saveLinks, resolveOrCreate, backlinks, suggest, listPeople, getPerson, journal, appendToJournal, graph, exportMarkdown } from './links.js';
 import { stopServers } from './whisper.js';
+import { checkUpdate, installUpdate } from './update.js';
 
 const routes = [];
 const route = (method, pattern, fn) => routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), fn });
@@ -233,6 +234,8 @@ route('POST', '/api/backup/restore', (_p, b) => restore(b?.file));
 route('POST', '/api/setup/agents', () => connectAgents());
 route('POST', '/api/setup/done', () => { setSettings({ setupDone: true }); return { ok: true }; });
 route('PATCH', '/api/settings', (_p, b) => setSettings(b));
+route('GET', '/api/update', (_p, _b, req) => checkUpdate(new URL(req.url, 'http://x').searchParams.has('force')));
+route('POST', '/api/update/install', () => installUpdate());
 
 // ---- second brain: links, backlinks, people, journal, graph, Markdown export (server/src/links.js)
 const qp = (req, k) => new URL(req.url, 'http://x').searchParams.get(k) || '';

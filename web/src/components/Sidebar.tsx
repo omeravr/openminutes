@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Home, Mic, CheckSquare, Calendar, Search, Settings, Sparkles, Plus, ChevronRight, ChevronDown, FileText, Trash2, Square, Pause, Play, AudioLines, ListChecks, Loader2, ArrowRight, BookOpen, Users, Waypoints } from 'lucide-react';
+import { Home, Mic, CheckSquare, Calendar, Search, Settings, Sparkles, Plus, ChevronRight, ChevronDown, FileText, Trash2, Square, Pause, Play, AudioLines, ListChecks, Loader2, ArrowRight, BookOpen, Users, Waypoints, Download } from 'lucide-react';
 import { api, navigate, useApi, useEvent, useStored, useFlash, ageGroup, fmtTime } from '../api';
 import { toast } from '../App';
+import { installUpdate } from '../views/Settings';
 
 // clickable div that keyboard and screen readers can use too
 export const press = (f: () => void) => ({ role: 'button', tabIndex: 0, onClick: f, onKeyDown: (e: any) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); f(); } } });
@@ -185,7 +186,15 @@ export default function Sidebar({ view, id, tab, onSearch, onAsk }: { view: stri
         <div className="add-row" {...press(() => newPage())}><Plus size={14} /> New page</div>
       </Section>
       <div className="spacer" />
+      <UpdateRow />
       <Nav to="settings" icon={<Settings size={17} />} label="Settings" />
     </aside>
   );
+}
+
+// shows only when a newer release exists (checked every 6 h by the server)
+function UpdateRow() {
+  const { data: u } = useApi<{ available: boolean; latest?: string }>('/update');
+  if (!u?.available) return null;
+  return <div className="add-row" title="Download and restart" {...press(installUpdate)}><Download size={14} /> Update to {u.latest}</div>;
 }

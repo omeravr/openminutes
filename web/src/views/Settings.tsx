@@ -39,6 +39,29 @@ function BackupSection({ dir, set }: { dir: string; set: (patch: any) => Promise
   </>);
 }
 
+type Update = { version: string; latest?: string; available: boolean; notes?: string; url?: string };
+export async function installUpdate() {
+  try { await api('/update/install', { method: 'POST' }); toast('Updating. OpenMinutes will reopen in a moment.'); } catch (e: any) { toast(e.message); }
+}
+
+function UpdateSection() {
+  const { data: u, error, reload } = useApi<Update>('/update');
+  const [busy, setBusy] = useState('');
+  const check = async () => { setBusy('check'); try { await api('/update?force'); reload(); } catch (e: any) { toast(e.message); } setBusy(''); };
+  const dev = u?.version === 'dev';
+  return (
+    <div className="setting">
+      <div style={{ minWidth: 0 }}>
+        <div>Version {u?.version ?? ''}</div>
+        <div className="d">{dev ? 'Development build: updates come from git.' : error ? error : u?.available ? `Version ${u.latest} is available.` : 'You have the latest version.'}</div>
+      </div>
+      {!dev && (u?.available
+        ? <button className="btn primary" disabled={!!busy} onClick={() => { setBusy('install'); installUpdate(); }}>{busy === 'install' && <Loader2 size={13} className="spin" />}Update and restart</button>
+        : <button className="btn" disabled={!!busy} onClick={check}>{busy === 'check' && <Loader2 size={13} className="spin" />}Check for updates</button>)}
+    </div>
+  );
+}
+
 function ExportSection() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ dir: string; files: number } | null>(null);
@@ -116,6 +139,9 @@ export default function Settings() {
         {s.aiProvider !== 'local' && <Row title="Claude model" desc="Runs through your local Claude Code login. No API key needed.">
           <select className="input" value={s.aiModel} onChange={(e) => set({ aiModel: e.target.value })}><option value="haiku">Haiku (fast)</option><option value="sonnet">Sonnet (balanced)</option><option value="opus">Opus (best)</option></select>
         </Row>}
+
+        <h2 className="h">Updates</h2>
+        <UpdateSection />
 
         <h2 className="h">Backup</h2>
         <BackupSection dir={s.backupDir || ''} set={set} />

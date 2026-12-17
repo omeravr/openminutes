@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test test/pipeline.test.js test/links.test.js",
+    "test": "node --test test/pipeline.test.js test/links.test.js test/update.test.js",
     "test:e2e": "node --test --test-timeout=600000 test/e2e.test.js"
   },
   "dependencies": {

@@ -35,6 +35,7 @@ cp "$WORK/node-$NODE_V-darwin-arm64/bin/node" "$WORK/whisper.cpp/build/bin/whisp
 cp -R server/src server/bin server/package.json server/package-lock.json "$R/app/server/"
 (cd "$R/app/server" && "$R/bin/node" "$WORK/node-$NODE_V-darwin-arm64/lib/node_modules/npm/bin/npm-cli.js" ci --omit=dev --silent)
 cp -R web/dist "$R/app/web/"
+echo "${OM_VERSION:-0.1.0}" > "$R/app/VERSION"  # in-app updates compare against this
 
 # sign everything inside out, with the first signing identity found (ad hoc if none)
 ID=$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application|Apple Development/{print $2; exit}')
