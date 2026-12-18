@@ -43,7 +43,7 @@ export function connect() {
   pending = { state: crypto.randomBytes(16).toString('hex'), verifier };
   const q = new URLSearchParams({
     client_id: id, redirect_uri: REDIRECT, response_type: 'code', access_type: 'offline', prompt: 'consent',
-    scope: 'https://www.googleapis.com/auth/drive.file openid email', state: pending.state,
+    scope: 'https://www.googleapis.com/auth/drive.file', state: pending.state,
     code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
   });
   execFile('open', [`https://accounts.google.com/o/oauth2/v2/auth?${q}`]);
@@ -66,7 +66,9 @@ export async function callback(url, res) {
   try {
     const t = await tokenRequest({ code, grant_type: 'authorization_code', redirect_uri: REDIRECT, code_verifier: pending.verifier });
     if (!t.scope?.includes('drive.file')) return page(res, 'Google Drive access was not allowed. Click Connect in OpenMinutes again and tick the Google Drive box.');
-    const email = t.id_token ? JSON.parse(Buffer.from(t.id_token.split('.')[1], 'base64url')).email : '';
+    access = { token: t.access_token, exp: Date.now() + (t.expires_in - 60) * 1000 };
+    const me = await fetch(`${DRIVE}/about?fields=user(emailAddress)`, { headers: { authorization: `Bearer ${t.access_token}` } }).then((r) => r.json()).catch(() => ({}));
+    const email = me.user?.emailAddress || '';
     writeToken({ refresh_token: t.refresh_token, email });
     pending = null;
     bus.emit('setup', { drive: true });
