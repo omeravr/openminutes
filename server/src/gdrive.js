@@ -65,6 +65,7 @@ export async function callback(url, res) {
   if (!pending || url.searchParams.get('state') !== pending.state || !code) return page(res, 'Sign-in link expired. Click Connect in OpenMinutes again.');
   try {
     const t = await tokenRequest({ code, grant_type: 'authorization_code', redirect_uri: REDIRECT, code_verifier: pending.verifier });
+    if (!t.scope?.includes('drive.file')) return page(res, 'Google Drive access was not allowed. Click Connect in OpenMinutes again and tick the Google Drive box.');
     const email = t.id_token ? JSON.parse(Buffer.from(t.id_token.split('.')[1], 'base64url')).email : '';
     writeToken({ refresh_token: t.refresh_token, email });
     pending = null;
