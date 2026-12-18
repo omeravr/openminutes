@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS = {
   aiModel: 'sonnet',
   backupDir: '',                 // folder for daily database backups ('' = off)
   lastBackupAt: '',
+  lastDriveBackupAt: '',
   autoRecord: 'ask',              // 'ask' | 'always' | 'off'
   autoStop: true,
   icsUrl: '',
