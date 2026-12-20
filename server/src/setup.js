@@ -77,23 +77,45 @@ export function downloadModels() {
   return { started: true };
 }
 
-async function fetchTo(m, dest) {
-  const r = await fetch(m.url, { redirect: 'follow' });
-  if (!r.ok || !r.body) throw new Error(`download failed (${r.status})`);
-  const total = Number(r.headers.get('content-length')) || m.size;
+export async function fetchTo(m, dest) {
   const tmp = path.join(MODELS_DIR, `.${path.basename(m.url)}.part`);
-  const out = fs.createWriteStream(tmp);
-  let bytes = 0, last = 0;
-  for await (const chunk of r.body) {
-    bytes += chunk.length;
-    if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
-    if (Date.now() - last > 500) { last = Date.now(); progress[m.id] = { bytes, total }; bus.emit('setup', { model: m.id, bytes, total }); }
+  for (let attempt = 1; ; attempt++) {
+    try { await fetchPart(m, tmp); break; }
+    catch (e) { if (attempt >= 5) throw e; await new Promise((res) => setTimeout(res, 3000 * attempt)); }
   }
-  await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
   if (m.tar) {
     await new Promise((res, rej) => execFile('tar', ['xjf', tmp, '-C', MODELS_DIR], (e) => (e ? rej(e) : res())));
     fs.rmSync(tmp);
   } else fs.renameSync(tmp, dest);
+}
+
+// downloads into tmp, resuming a partial file; aborts if no data arrives for 60s so the caller retries
+async function fetchPart(m, tmp) {
+  let start = fs.existsSync(tmp) ? fs.statSync(tmp).size : 0;
+  const ac = new AbortController();
+  let stall = setTimeout(() => ac.abort(new Error('download stalled')), 60_000);
+  let out;
+  try {
+    const r = await fetch(m.url, { redirect: 'follow', signal: ac.signal, headers: start ? { range: `bytes=${start}-` } : {} });
+    if (r.status === 416) return;  // partial file is already complete
+    if (!r.ok || !r.body) throw new Error(`download failed (${r.status})`);
+    if (r.status !== 206) start = 0;  // server ignored the range: start over
+    const len = Number(r.headers.get('content-length'));
+    const total = start + (len || m.size - start);
+    out = fs.createWriteStream(tmp, { flags: start ? 'a' : 'w' });
+    let bytes = start, last = 0;
+    for await (const chunk of r.body) {
+      clearTimeout(stall); stall = setTimeout(() => ac.abort(new Error('download stalled')), 60_000);
+      bytes += chunk.length;
+      if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
+      if (Date.now() - last > 500) { last = Date.now(); progress[m.id] = { bytes, total }; bus.emit('setup', { model: m.id, bytes, total }); }
+    }
+    await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+    if (len && bytes < total) throw new Error('download cut short');
+  } finally {
+    clearTimeout(stall);
+    if (out && !out.writableEnded) await new Promise((res) => out.end(res));  // flush before a retry appends
+  }
 }
 
 // whisper.cpp via Homebrew; streams its output so the wizard can show it is alive
