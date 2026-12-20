@@ -173,8 +173,8 @@ export default function Settings() {
         <Row title="Outlook via Claude" desc="Reads your Outlook calendar hourly through Claude's Microsoft 365 connector (read-only, about $0.01 per sync). Works when your tenant blocks other apps.">
           <input type="checkbox" checked={!!s.outlookViaClaude} onChange={(e) => set({ outlookViaClaude: e.target.checked })} />
         </Row>
-        <Row title="Outlook calendar link (ICS)" desc="Optional. Outlook web: Settings &gt; Calendar &gt; Shared calendars &gt; Publish &gt; ICS link.">
-          <input className="input" style={{ width: 340 }} defaultValue={s.icsUrl} placeholder="https://outlook.office365.com/owa/calendar/.../calendar.ics" onBlur={(e) => set({ icsUrl: e.target.value.trim() })} />
+        <Row title="Calendar link (ICS)" desc="Google Calendar: Settings &gt; your calendar &gt; Secret address in iCal format. Outlook web: Settings &gt; Calendar &gt; Shared calendars &gt; Publish &gt; ICS link.">
+          <input className="input" style={{ width: 340 }} defaultValue={s.icsUrl} placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" onBlur={(e) => set({ icsUrl: e.target.value.trim() })} />
         </Row>
         <Row title="Jira base URL" desc="Ticket keys on tasks link here.">
           <input className="input" style={{ width: 340 }} defaultValue={s.jiraUrl} placeholder="https://your-org.atlassian.net" onBlur={(e) => set({ jiraUrl: e.target.value.trim().replace(/\/$/, '') })} />
