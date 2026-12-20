@@ -9,6 +9,21 @@ const ago = (iso: string) => {
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 2880 ? 'yesterday' : `${Math.round(m / 1440)} days ago`;
 };
 
+function CalendarPicker({ hidden, set }: { hidden: string[]; set: (patch: any) => Promise<void> }) {
+  const { data: cals } = useApi<string[]>('/calendars');
+  if (!cals?.length) return null;
+  return (
+    <div className="setting">
+      <div><div>Calendars</div><div className="d">Untick calendars OpenMinutes should ignore.</div></div>
+      <div>{cals.map((c) => (
+        <label key={c} className="small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" checked={!hidden.includes(c)} onChange={(e) => set({ hiddenCalendars: e.target.checked ? hidden.filter((x) => x !== c) : [...hidden, c] })} />{c.replace('/', ' · ')}
+        </label>
+      ))}</div>
+    </div>
+  );
+}
+
 function BackupSection({ dir, set }: { dir: string; set: (patch: any) => Promise<void> }) {
   const { data: b, reload } = useApi<{ dir: string; lastBackupAt?: string; backups: Backup[] }>('/backup');
   const [busy, setBusy] = useState('');
@@ -152,6 +167,7 @@ export default function Settings() {
 
         <h2 className="h">Integrations</h2>
         <div style={{ margin: '8px 0 4px' }}><ConnectCalendar /></div>
+        <CalendarPicker hidden={s.hiddenCalendars || []} set={set} />
         <div style={{ margin: '8px 0 4px' }}><AccessibilityRow /></div>
         <div className="peek-h" style={{ marginTop: 14 }}>Other ways to connect a calendar</div>
         <Row title="Outlook via Claude" desc="Reads your Outlook calendar hourly through Claude's Microsoft 365 connector (read-only, about $0.01 per sync). Works when your tenant blocks other apps.">
@@ -164,7 +180,7 @@ export default function Settings() {
           <input className="input" style={{ width: 340 }} defaultValue={s.jiraUrl} placeholder="https://your-org.atlassian.net" onBlur={(e) => set({ jiraUrl: e.target.value.trim().replace(/\/$/, '') })} />
         </Row>
         <Row title="Agents (MCP)" desc="Let Claude Code, Codex or Cursor read and update your tasks, meetings and pages.">
-          <code className="small" style={{ background: 'var(--bg-gray)', padding: '4px 8px', borderRadius: 4, userSelect: 'all' }}>claude mcp add openminutes -- openminutes-mcp</code>
+          <code className="small" style={{ background: 'var(--bg-gray)', padding: '4px 8px', borderRadius: 4, userSelect: 'all' }}>claude mcp add -s user openminutes -- /Applications/OpenMinutes.app/Contents/Resources/bin/node /Applications/OpenMinutes.app/Contents/Resources/app/server/bin/openminutes-mcp.js</code>
         </Row>
       </div>
     </>

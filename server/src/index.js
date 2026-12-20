@@ -9,7 +9,7 @@ import { listBackups, backupNow, chooseFolder, restore, startBackups } from './b
 import { setupStatus, downloadModels, installEngine, requestPermission, connectAgents } from './setup.js';
 import { getMeeting, updateMeeting, runProcessing, summarizeMeeting, renameSpeaker, createMeeting, mergeMeetings, indexMeeting } from './meetings.js';
 import { startRecording, stopRecording, togglePause, status, startWatcher, shutdown } from './recorder.js';
-import { syncCalendar, listEvents, parseEvent } from './calendar.js';
+import { syncCalendar, listEvents, parseEvent, eventKit } from './calendar.js';
 import { ask } from './ai.js';
 import { saveLinksForPage, saveLinks, resolveOrCreate, backlinks, suggest, listPeople, getPerson, journal, appendToJournal, graph, exportMarkdown } from './links.js';
 import { stopServers } from './whisper.js';
@@ -211,6 +211,7 @@ route('POST', '/api/ask', async (_p, b) => {
 });
 
 route('GET', '/api/settings', () => getSettings());
+route('GET', '/api/calendars', async () => [...new Set((await eventKit(30)).events?.map((e) => `${e.account}/${e.calendar}`) || [])].sort());
 route('GET', '/api/setup', () => setupStatus());
 route('POST', '/api/setup/models', () => downloadModels());
 route('POST', '/api/setup/engine', () => installEngine());
@@ -236,7 +237,11 @@ route('POST', '/api/backup/now', () => backupNow());
 route('POST', '/api/backup/restore', (_p, b) => restore(b?.file));
 route('POST', '/api/setup/agents', () => connectAgents());
 route('POST', '/api/setup/done', () => { setSettings({ setupDone: true }); return { ok: true }; });
-route('PATCH', '/api/settings', (_p, b) => setSettings(b));
+route('PATCH', '/api/settings', (_p, b) => {
+  const s = setSettings(b);
+  if ('hiddenCalendars' in b) syncCalendar(s).catch(() => {});
+  return s;
+});
 route('GET', '/api/update', (_p, _b, req) => checkUpdate(new URL(req.url, 'http://x').searchParams.has('force')));
 route('POST', '/api/update/install', () => installUpdate());
 route('GET', '/api/gdrive', async () => ({ ...driveStatus(), backups: await listDriveBackups().catch(() => []) }));

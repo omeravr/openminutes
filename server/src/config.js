@@ -55,6 +55,7 @@ export const DEFAULT_SETTINGS = {
   autoRecord: 'ask',              // 'ask' | 'always' | 'off'
   autoStop: true,
   icsUrl: '',
+  hiddenCalendars: [],            // 'account/calendar' keys of macOS calendars to skip
   outlookViaClaude: false,      // read Outlook through Claude's Microsoft 365 connector
   myName: '',
   jiraUrl: '',
