@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Home, Mic, CheckSquare, Calendar, Search, Settings, Sparkles, Plus, ChevronRight, ChevronDown, FileText, Trash2, Square, Pause, Play, AudioLines, ListChecks, Loader2, ArrowRight, BookOpen, Users, Waypoints, Download } from 'lucide-react';
 import { api, navigate, useApi, useEvent, useStored, useFlash, ageGroup, fmtTime } from '../api';
+import { meetingMenu } from './MeetingMenu';
 import { toast } from '../App';
 import { installUpdate } from '../views/Settings';
 
@@ -114,7 +115,7 @@ function MeetingRow({ m, current, tab, rec }: { m: any; current?: string; tab?: 
   const isOpen = open ?? current === m.id;  // the meeting you are on opens by itself
   return (
     <>
-      <div className={`tree-item ${current === m.id ? 'cur' : ''} ${rec ? 'live' : ''}`} onClick={() => navigate(`#/meeting/${m.id}`)} title={m.title}>
+      <div className={`tree-item ${current === m.id ? 'cur' : ''} ${rec ? 'live' : ''}`} onClick={() => navigate(`#/meeting/${m.id}`)} onContextMenu={meetingMenu(m.id)} title={m.title}>
         <button className="icon-btn" aria-label={isOpen ? 'Collapse' : 'Expand'} onClick={(e) => { e.stopPropagation(); setOpen(!isOpen); }}>
           {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         </button>

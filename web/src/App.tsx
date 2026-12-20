@@ -4,6 +4,7 @@ import Sidebar from './components/Sidebar';
 import CommandK from './components/CommandK';
 import AskPanel from './components/AskPanel';
 import QuickCapture from './components/QuickCapture';
+import MeetingMenu from './components/MeetingMenu';
 import { People, Person } from './views/People';
 import Journal from './views/Journal';
 import Graph from './views/Graph';
@@ -67,6 +68,7 @@ export default function App() {
       {cmdk && <CommandK onClose={() => setCmdk(false)} onAsk={() => { setCmdk(false); setAsk(true); }} />}
       {ask && <AskPanel onClose={() => setAsk(false)} />}
       {capture && <QuickCapture onClose={() => setCapture(false)} />}
+      <MeetingMenu />
       <div className="toasts">{toasts.map((t) => <div className="toast" key={t.id} dir="auto">{t.text}</div>)}</div>
     </div>
   );

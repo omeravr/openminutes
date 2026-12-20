@@ -26,7 +26,7 @@ export default function Meeting({ id, tab: routeTab }: { id: string; tab?: strin
   const [jump, setJump] = useState<{ t: number } | null>(null);
   const goTo = (t: number) => { setTab('transcript'); setJump({ t }); };
   const [busy, setBusy] = useState('');
-  useEvent('meeting', (u) => { if (u.id === id) setData(u); });
+  useEvent('meeting', (u) => { if (u.id === id && !u.deleted) setData(u); });
 
   if (!m) return null;
   const names = m.speakers || {};

@@ -64,6 +64,8 @@ route('DELETE', '/api/meetings/:id', (p) => {
   db.prepare('DELETE FROM meetings WHERE id = ?').run(p.id);
   db.prepare('DELETE FROM settings WHERE key = ?').run(`emb:${p.id}`);
   unindex('meeting', p.id);
+  bus.emit('meeting', { id: p.id, deleted: true });
+  bus.emit('pages');
   return { ok: true };
 });
 route('POST', '/api/meetings/merge', (p, b) => mergeMeetings(b.ids || []) || [400, { error: 'need ids' }]);
