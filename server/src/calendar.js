@@ -13,7 +13,7 @@ const JOIN_RE = /(https:\/\/(?:teams\.microsoft\.com\/l\/meetup-join|teams\.live
 export const findJoinUrl = (...texts) => texts.map((t) => (t || '').match(JOIN_RE)?.[1]).find(Boolean) || '';
 
 // EKParticipantType: 0 unknown, 1 person, 2 room, 3 resource, 4 group
-const normAttendee = (a) => ({ name: a.name || '', email: (a.email || '').toLowerCase(), status: a.status, room: a.type === 2 || a.type === 3 });
+const normAttendee = (a) => ({ name: text(a.name), email: text(a.email).toLowerCase(), status: a.status, room: a.type === 2 || a.type === 3 });
 
 export function eventKit(days) {
   return new Promise((resolve) => {
@@ -80,6 +80,9 @@ const lastOutlookAt = () => Number(db.prepare("SELECT value FROM settings WHERE 
 const keepOutlook = (events) => {
   for (const e of db.prepare("SELECT * FROM events WHERE source = 'outlook'").all()) events.push({ ...parseEvent(e), allDay: !!e.all_day, url: e.join_url, source: 'outlook' });
 };
+// Claude sometimes returns { name, email } or { displayName } where a string belongs
+const text = (v) => (v == null ? '' : typeof v === 'object' ? String(v.name || v.displayName || v.email || v.address || '') : String(v));
+
 export async function syncCalendar(settings, days = 21, { force = false } = {}) {
   const events = [];
   const status = { eventkit: false, ics: false, outlook: false, errors: [] };
@@ -109,8 +112,9 @@ export async function syncCalendar(settings, days = 21, { force = false } = {}) 
     const key = `${e.title}|${e.start}`;  // same meeting from both sources
     if (seen.has(key)) continue;
     seen.add(key);
+    for (const k of ['id', 'title', 'location', 'url', 'notes', 'organizer', 'account']) e[k] = text(e[k]);
     up.run(e.id, e.title, e.start, e.end, e.allDay ? 1 : 0, e.location, findJoinUrl(e.url, e.location, e.notes),
-      JSON.stringify((e.attendees || []).map(normAttendee)), (e.notes || '').slice(0, 4000), e.organizer, e.account, e.source);
+      JSON.stringify((e.attendees || []).map(normAttendee)), e.notes.slice(0, 4000), e.organizer, e.account, e.source);
   }
   if (events.length || ek.granted) {  // granted with nothing left = every calendar hidden: clear them
     const from = new Date(Date.now() - 86400e3).toISOString();
