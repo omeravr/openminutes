@@ -1,4 +1,5 @@
 // First-run setup: everything the welcome wizard needs, so nobody has to open a terminal.
+import { pipeline } from 'node:stream/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -77,11 +78,33 @@ export function downloadModels() {
   return { started: true };
 }
 
-export async function fetchTo(m, dest) {
+const fileSize = (f) => (fs.existsSync(f) ? fs.statSync(f).size : 0);
+
+// Big files download as 8 parallel byte ranges: office proxies throttle each connection, not the total.
+export async function fetchTo(m, dest, parts = 8) {
   const tmp = path.join(MODELS_DIR, `.${path.basename(m.url)}.part`);
-  for (let attempt = 1; ; attempt++) {
-    try { await fetchPart(m, tmp); break; }
-    catch (e) { if (attempt >= 5) throw e; await new Promise((res) => setTimeout(res, 3000 * attempt)); }
+  const total = await fetch(m.url, { method: 'HEAD', redirect: 'follow' }).then((r) => (r.headers.get('accept-ranges') === 'bytes' ? Number(r.headers.get('content-length')) : 0)).catch(() => 0);
+  const n = total > 64e6 || (total && parts !== 8) ? parts : 1;
+  const chunk = Math.ceil(total / n);
+  const ranges = n === 1 ? [{ file: tmp, from: 0, to: null }]
+    : Array.from({ length: n }, (_, i) => ({ file: `${tmp}${i}`, from: i * chunk, to: Math.min(total, (i + 1) * chunk) - 1 }));
+  let last = 0;
+  const tick = () => {
+    if (Date.now() - last < 500) return;
+    last = Date.now();
+    progress[m.id] = { bytes: ranges.reduce((sum, r) => sum + fileSize(r.file), 0), total: total || m.size };
+    bus.emit('setup', { model: m.id, ...progress[m.id] });
+  };
+  await Promise.all(ranges.map(async (r) => {
+    for (let attempt = 1; ; attempt++) {
+      try { return await fetchRange(m.url, r, tick); }
+      catch (e) { if (attempt >= 5) throw e; await new Promise((res) => setTimeout(res, 3000 * attempt)); }
+    }
+  }));
+  if (n > 1) {
+    for (const [i, r] of ranges.entries()) await pipeline(fs.createReadStream(r.file), fs.createWriteStream(tmp, { flags: i ? 'a' : 'w' }));
+    if (fileSize(tmp) !== total) throw new Error('download incomplete');
+    for (const r of ranges) fs.rmSync(r.file);
   }
   if (m.tar) {
     await new Promise((res, rej) => execFile('tar', ['xjf', tmp, '-C', MODELS_DIR], (e) => (e ? rej(e) : res())));
@@ -89,29 +112,30 @@ export async function fetchTo(m, dest) {
   } else fs.renameSync(tmp, dest);
 }
 
-// downloads into tmp, resuming a partial file; aborts if no data arrives for 60s so the caller retries
-async function fetchPart(m, tmp) {
-  let start = fs.existsSync(tmp) ? fs.statSync(tmp).size : 0;
+// downloads bytes from..to (to null = end of file) into file, resuming what is there; aborts after 60s without data so the caller retries
+async function fetchRange(url, { file, from, to }, tick) {
+  const have = fileSize(file);
+  if (to != null && have >= to - from + 1) return;
   const ac = new AbortController();
   let stall = setTimeout(() => ac.abort(new Error('download stalled')), 60_000);
   let out;
   try {
-    const r = await fetch(m.url, { redirect: 'follow', signal: ac.signal, headers: start ? { range: `bytes=${start}-` } : {} });
+    const ranged = have || to != null;
+    const r = await fetch(url, { redirect: 'follow', signal: ac.signal, headers: ranged ? { range: `bytes=${from + have}-${to ?? ''}` } : {} });
     if (r.status === 416) return;  // partial file is already complete
     if (!r.ok || !r.body) throw new Error(`download failed (${r.status})`);
-    if (r.status !== 206) start = 0;  // server ignored the range: start over
+    if (to != null && r.status !== 206) throw new Error('server ignored the byte range');
     const len = Number(r.headers.get('content-length'));
-    const total = start + (len || m.size - start);
-    out = fs.createWriteStream(tmp, { flags: start ? 'a' : 'w' });
-    let bytes = start, last = 0;
+    out = fs.createWriteStream(file, { flags: r.status === 206 ? 'a' : 'w' });  // 200 = server ignored the range: start over
+    let got = 0;
     for await (const chunk of r.body) {
       clearTimeout(stall); stall = setTimeout(() => ac.abort(new Error('download stalled')), 60_000);
-      bytes += chunk.length;
+      got += chunk.length;
       if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
-      if (Date.now() - last > 500) { last = Date.now(); progress[m.id] = { bytes, total }; bus.emit('setup', { model: m.id, bytes, total }); }
+      tick();
     }
     await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
-    if (len && bytes < total) throw new Error('download cut short');
+    if (len && got < len) throw new Error('download cut short');
   } finally {
     clearTimeout(stall);
     if (out && !out.writableEnded) await new Promise((res) => out.end(res));  // flush before a retry appends
