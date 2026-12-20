@@ -27,17 +27,17 @@ export async function checkUpdate(force = false) {
   const rel = await r.json();
   const asset = rel.assets?.find((a) => a.name.endsWith('.dmg'));
   const latest = rel.tag_name.replace(/^v/, '');
-  cache = { at: Date.now(), value: { version: VERSION, latest, available: !!asset && newer(latest, VERSION), notes: rel.body || '', url: rel.html_url, asset: asset?.url } };
+  cache = { at: Date.now(), value: { version: VERSION, latest, available: !!asset && newer(latest, VERSION), notes: rel.body || '', url: rel.html_url, asset: asset?.browser_download_url } };  // github.com download: not counted against the API rate limit
   return cache.value;
 }
 
 export async function installUpdate() {
-  const u = await checkUpdate(true);
+  const u = await checkUpdate();
   if (!u.available) throw new Error('Already up to date');
   if (!APP.endsWith('.app')) throw new Error('Not running from an installed app');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-update-'));
   const dmg = path.join(tmp, 'update.dmg');
-  const r = await fetch(u.asset, { headers: headers('application/octet-stream') });
+  const r = await fetch(u.asset, { headers: { 'user-agent': 'OpenMinutes' } });
   if (!r.ok) throw new Error(`Download failed (${r.status})`);
   fs.writeFileSync(dmg, Buffer.from(await r.arrayBuffer()));
   const mnt = path.join(tmp, 'mnt');

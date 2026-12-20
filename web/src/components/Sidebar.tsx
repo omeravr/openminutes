@@ -196,6 +196,8 @@ export default function Sidebar({ view, id, tab, onSearch, onAsk }: { view: stri
 // shows only when a newer release exists (checked every 6 h by the server)
 function UpdateRow() {
   const { data: u } = useApi<{ available: boolean; latest?: string }>('/update');
+  const [busy, setBusy] = useState(false);
   if (!u?.available) return null;
-  return <div className="add-row" title="Download and restart" {...press(installUpdate)}><Download size={14} /> Update to {u.latest}</div>;
+  if (busy) return <div className="add-row" style={{ color: 'var(--accent)' }}><Loader2 size={14} className="spin" /> Updating...</div>;
+  return <div className="add-row" style={{ color: 'var(--accent)' }} title="Download and restart" {...press(() => { setBusy(true); installUpdate().finally(() => setBusy(false)); })}><Download size={14} /> Update to {u.latest}</div>;
 }
