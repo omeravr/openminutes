@@ -9,7 +9,6 @@ const REPO = 'omeravr/openminutes';
 const VERSION_FILE = path.join(ROOT, 'VERSION');  // written by release.sh; absent in dev checkouts
 export const VERSION = fs.existsSync(VERSION_FILE) ? fs.readFileSync(VERSION_FILE, 'utf8').trim() : 'dev';
 const APP = path.resolve(ROOT, '../../..');  // OpenMinutes.app when running from a release bundle
-const headers = (accept) => ({ accept, 'user-agent': 'OpenMinutes', ...(process.env.OM_GITHUB_TOKEN && { authorization: `Bearer ${process.env.OM_GITHUB_TOKEN}` }) });
 
 export function newer(a, b) {
   const p = (v) => v.replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -22,12 +21,12 @@ let cache = { at: 0, value: null };
 export async function checkUpdate(force = false) {
   if (VERSION === 'dev') return { version: VERSION, available: false };
   if (!force && cache.value && Date.now() - cache.at < 6 * 3600e3) return cache.value;
-  const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: headers('application/vnd.github+json') });
-  if (!r.ok) throw new Error(`Update check failed (${r.status})`);
-  const rel = await r.json();
-  const asset = rel.assets?.find((a) => a.name.endsWith('.dmg'));
-  const latest = rel.tag_name.replace(/^v/, '');
-  cache = { at: Date.now(), value: { version: VERSION, latest, available: !!asset && newer(latest, VERSION), notes: rel.body || '', url: rel.html_url, asset: asset?.browser_download_url } };  // github.com download: not counted against the API rate limit
+  // the github.com redirect, not the API: the API allows 60 calls/hour per IP, shared by a whole office
+  const r = await fetch(`https://github.com/${REPO}/releases/latest`, { redirect: 'manual', headers: { 'user-agent': 'OpenMinutes' } });
+  const tag = (r.headers.get('location') || '').match(/\/tag\/(v[\d.]+)$/)?.[1];
+  if (!tag) throw new Error(`Update check failed (${r.status})`);
+  const latest = tag.slice(1);
+  cache = { at: Date.now(), value: { version: VERSION, latest, available: newer(latest, VERSION), url: `https://github.com/${REPO}/releases/tag/${tag}`, asset: `https://github.com/${REPO}/releases/download/${tag}/OpenMinutes-${tag}.dmg` } };
   return cache.value;
 }
 
