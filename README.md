@@ -63,7 +63,10 @@ Everything (Node, whisper.cpp, server, UI) is inside the app. Moving to a new Ma
 The app must be running (API on `localhost:4321`).
 
 ```bash
-# Claude Code
+# Claude Code, app installed from the DMG
+claude mcp add -s user openminutes -- /Applications/OpenMinutes.app/Contents/Resources/bin/node /Applications/OpenMinutes.app/Contents/Resources/app/server/bin/openminutes-mcp.js
+
+# Claude Code, from a clone
 claude mcp add -s user openminutes -- node ~/projects/openminutes/server/bin/openminutes-mcp.js
 
 # Codex
