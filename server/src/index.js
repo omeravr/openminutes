@@ -279,7 +279,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
     const send = (type) => (data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data ?? {})}\n\n`);
-    const handlers = Object.fromEntries(['status', 'meeting', 'tasks', 'pages', 'toast', 'live', 'setup'].map((t) => [t, send(t)]));
+    const handlers = Object.fromEntries(['status', 'meeting', 'tasks', 'pages', 'toast', 'live', 'setup', 'update'].map((t) => [t, send(t)]));
     for (const [t, h] of Object.entries(handlers)) bus.on(t, h);
     handlers.status(status());
     const ka = setInterval(() => res.write(': ka\n\n'), 20000);

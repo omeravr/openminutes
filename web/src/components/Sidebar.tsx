@@ -197,7 +197,9 @@ export default function Sidebar({ view, id, tab, onSearch, onAsk }: { view: stri
 function UpdateRow() {
   const { data: u } = useApi<{ available: boolean; latest?: string }>('/update');
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState('Updating...');
+  useEvent('update', (d) => setStep(d.text));
   if (!u?.available) return null;
-  if (busy) return <div className="add-row" style={{ color: 'var(--accent)' }}><Loader2 size={14} className="spin" /> Updating...</div>;
+  if (busy) return <div className="add-row" style={{ color: 'var(--accent)' }}><Loader2 size={14} className="spin" /> {step}</div>;
   return <div className="add-row" style={{ color: 'var(--accent)' }} title="Download and restart" {...press(() => { setBusy(true); installUpdate().finally(() => setBusy(false)); })}><Download size={14} /> Update to {u.latest}</div>;
 }

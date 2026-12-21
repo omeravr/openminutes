@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
-import { api, useApi, useFlash, navigate, fmtDate, fmtTime } from '../api';
+import { api, useApi, useEvent, useFlash, navigate, fmtDate, fmtTime } from '../api';
 import { toast } from '../App';
 import { ConnectCalendar, AccessibilityRow, RestoreButton, DriveRow, BACKUP_COPY, type Backup } from './Setup';
 
@@ -63,6 +63,8 @@ export async function installUpdate() {
 function UpdateSection() {
   const { data: u, error, reload } = useApi<Update>('/update');
   const [busy, setBusy] = useState('');
+  const [step, setStep] = useState('');
+  useEvent('update', (d) => setStep(d.text));
   const check = async () => { setBusy('check'); try { await api('/update?force'); reload(); } catch (e: any) { toast(e.message); } setBusy(''); };
   const dev = u?.version === 'dev';
   return (
@@ -72,7 +74,7 @@ function UpdateSection() {
         <div className="d">{dev ? 'Development build: updates come from git.' : error ? error : u?.available ? `Version ${u.latest} is available.` : 'You have the latest version.'}</div>
       </div>
       {!dev && (u?.available
-        ? <button className="btn primary" disabled={!!busy} onClick={() => { setBusy('install'); installUpdate(); }}>{busy === 'install' && <Loader2 size={13} className="spin" />}Update and restart</button>
+        ? <button className="btn primary" disabled={!!busy} onClick={() => { setBusy('install'); installUpdate(); }}>{busy === 'install' && <Loader2 size={13} className="spin" />}{busy === 'install' && step ? step : 'Update and restart'}</button>
         : <button className="btn" disabled={!!busy} onClick={check}>{busy === 'check' && <Loader2 size={13} className="spin" />}Check for updates</button>)}
     </div>
   );

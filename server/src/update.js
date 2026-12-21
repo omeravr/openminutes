@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { ROOT } from './config.js';
+import { bus } from './bus.js';
 
 const REPO = 'omeravr/openminutes';
 const VERSION_FILE = path.join(ROOT, 'VERSION');  // written by release.sh; absent in dev checkouts
@@ -37,8 +38,18 @@ export async function installUpdate() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-update-'));
   const dmg = path.join(tmp, 'update.dmg');
   const r = await fetch(u.asset, { headers: { 'user-agent': 'OpenMinutes' } });
-  if (!r.ok) throw new Error(`Download failed (${r.status})`);
-  fs.writeFileSync(dmg, Buffer.from(await r.arrayBuffer()));
+  if (!r.ok || !r.body) throw new Error(`Download failed (${r.status})`);
+  const total = Number(r.headers.get('content-length')) || 0;
+  const out = fs.createWriteStream(dmg);
+  let got = 0, pct = -1;
+  for await (const chunk of r.body) {
+    got += chunk.length;
+    if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
+    const p = total ? Math.floor((got / total) * 100) : -1;
+    if (p !== pct) { pct = p; bus.emit('update', { text: total ? `Downloading ${p}%` : 'Downloading...' }); }
+  }
+  await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+  bus.emit('update', { text: 'Installing...' });
   const mnt = path.join(tmp, 'mnt');
   execFileSync('hdiutil', ['attach', '-nobrowse', '-readonly', '-mountpoint', mnt, dmg]);
   const staged = `${APP}.new`;
@@ -52,6 +63,7 @@ export async function installUpdate() {
   }
   fs.renameSync(APP, path.join(tmp, 'old.app'));
   fs.renameSync(staged, APP);
+  bus.emit('update', { text: 'Restarting...' });
   // the app is our parent: once it has quit, open the new one
   spawn('/bin/sh', ['-c', `while kill -0 ${process.ppid} 2>/dev/null; do sleep 0.3; done; open "${APP}"`], { detached: true, stdio: 'ignore' }).unref();
   setTimeout(() => { process.kill(process.ppid, 'SIGTERM'); process.exit(0); }, 300);

@@ -18,7 +18,7 @@ let es: EventSource | null = null;
 function ensureStream() {
   if (es) return;
   es = new EventSource('/api/stream');
-  for (const t of ['status', 'meeting', 'tasks', 'pages', 'toast', 'live', 'setup'])
+  for (const t of ['status', 'meeting', 'tasks', 'pages', 'toast', 'live', 'setup', 'update'])
     es.addEventListener(t, (e: MessageEvent) => listeners[t]?.forEach((h) => h(JSON.parse(e.data))));
   es.onerror = () => { es?.close(); es = null; setTimeout(ensureStream, 2000); };
 }
