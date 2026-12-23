@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, Check, Users, Copy, Loader2, Mic, Calendar, Volume2, Sparkles, Cloud, Lock, AudioLines, Download, PartyPopper, Hand, HardDrive, Terminal } from 'lucide-react';
+import { ArrowLeft, Check, Users, Copy, Loader2, Mic, Calendar, Volume2, Sparkles, Cloud, Lock, AudioLines, Download, PartyPopper, Hand, HardDrive, Terminal, Phone } from 'lucide-react';
 import { api, useApi, useEvent, useFlash, fmtDate, fmtTime } from '../api';
 
 type Perm = 'granted' | 'ask' | 'denied';
@@ -19,6 +19,8 @@ export function AccessibilityRow() {
   const [asked, setAsked] = useState(false);
   const load = () => api<Status>('/setup').then((x) => setState(x.permissions.accessibility || 'ask')).catch(() => {});
   useEffect(() => { load(); }, []);
+  // after Allow, watch for the switch in System Settings so nobody has to come back and click
+  useEffect(() => { if (!asked || state === 'granted') return; const t = setInterval(load, 2000); return () => clearInterval(t); }, [asked, state]);
   if (!state) return null;
   return (
     <div className="setup-row">
@@ -26,12 +28,44 @@ export function AccessibilityRow() {
       <div className="grow">
         <div className="t">Know who's on the call</div>
         <div className="d">{asked && state !== 'granted'
-          ? <>Turn on OpenMinutes in the list, then <a href="#" onClick={(e) => { e.preventDefault(); load(); }}>Check again</a></>
+          ? <>In System Settings &gt; Privacy &amp; Security &gt; Accessibility, turn on OpenMinutes (or add it with +). This updates by itself.</>
           : 'Reads names from the Zoom, Teams or Slack call window so speakers get real names. Optional.'}</div>
       </div>
       {state === 'granted'
         ? <span className="setup-ok"><Check size={14} strokeWidth={3} /></span>
         : <button className="btn sm" onClick={() => api('/setup/permission/accessibility', { method: 'POST' }).catch(() => {}).then(() => setAsked(true))}>Allow</button>}
+    </div>
+  );
+}
+
+function OutlookViaClaude({ on, save }: { on: boolean; save: (patch: any) => Promise<any> }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const toggle = async (v: boolean) => {
+    await save({ outlookViaClaude: v });
+    setMsg(null);
+    if (!v) return;
+    setBusy(true);
+    try {
+      const r = await api<any>('/calendar/sync', { method: 'POST' });
+      setMsg(r.outlook && !r.errors?.length ? { ok: true, text: `Connected. Found ${r.count} events.` } : { ok: false, text: r.errors?.join(' ') || 'Claude could not read Outlook.' });
+    } catch (e: any) { setMsg({ ok: false, text: e.message }); }
+    setBusy(false);
+  };
+  return (
+    <div className="setup-row" style={{ alignItems: 'flex-start' }}>
+      <div className="grow">
+        <div className="t">Outlook via Claude</div>
+        <div className="d">Reads your work Outlook calendar hourly through Claude, read only. Works when your company blocks other apps.</div>
+        {busy && <div className="d row" style={{ gap: 6, marginTop: 8 }}><Loader2 size={13} className="spin" />Reading your Outlook through Claude, about a minute...</div>}
+        {msg?.ok && <div className="d setup-green" style={{ marginTop: 8 }}>{msg.text}</div>}
+        {msg && !msg.ok && <div className="d" style={{ marginTop: 8 }}>
+          <div style={{ color: 'var(--red)' }}>{msg.text}</div>
+          <div style={{ marginTop: 6 }}>Connect Microsoft 365 to Claude with your work account, then turn this off and on again.</div>
+          <button className="btn sm" style={{ marginTop: 8 }} onClick={() => window.open('https://claude.ai/settings/connectors', '_blank')}>Open Claude connectors</button>
+        </div>}
+      </div>
+      <input type="checkbox" className="toggle" checked={on} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
     </div>
   );
 }
@@ -276,6 +310,13 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
           {perm('system', p.systemAudio, <Volume2 size={16} />, 'System audio', 'To hear the other people on the call.')}
           <AccessibilityRow />
         </div>
+        <div className="setup-row" style={{ marginTop: 14 }}>
+          <div className="setup-ico"><Phone size={16} /></div>
+          <div className="grow"><div className="t">When a Zoom, Teams, Meet or Slack call starts</div><div className="d">OpenMinutes notices the call and can record it for you.</div></div>
+          <select className="input" value={s.autoRecord} onChange={(e) => save({ autoRecord: e.target.value })}>
+            <option value="ask">Ask me</option><option value="always">Record automatically</option><option value="off">Do nothing</option>
+          </select>
+        </div>
       </>);
       case 'calendar': return (<>
         <div className="setup-hero"><Calendar size={26} /></div>
@@ -283,14 +324,11 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
         <p className="sub">See who is in each meeting and get meetings named for you.</p>
         <ConnectCalendar />
         <div className="peek-h" style={{ marginTop: 20 }}>Other ways</div>
-        {st.claude && <div className="setup-row">
-          <div className="grow"><div className="t">Outlook via Claude</div><div className="d">Reads your Outlook calendar hourly through Claude, read only.</div></div>
-          <input type="checkbox" className="toggle" checked={!!s.outlookViaClaude} onChange={(e) => save({ outlookViaClaude: e.target.checked })} />
-        </div>}
-        <label className="setup-field">Outlook calendar link (optional)
-          <input className="input" defaultValue={s.icsUrl} placeholder="https://outlook.office365.com/owa/calendar/.../calendar.ics" onBlur={(e) => e.target.value.trim() !== (s.icsUrl || '') && save({ icsUrl: e.target.value.trim() })} />
+        {st.claude && <OutlookViaClaude on={!!s.outlookViaClaude} save={save} />}
+        <label className="setup-field">Calendar link (optional)
+          <input className="input" defaultValue={s.icsUrl} placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" onBlur={(e) => e.target.value.trim() !== (s.icsUrl || '') && save({ icsUrl: e.target.value.trim() })} />
         </label>
-        <p className="faint small">Outlook on the web: Settings &gt; Calendar &gt; Shared calendars &gt; Publish, then copy the ICS link.</p>
+        <p className="faint small">Google Calendar: Settings &gt; your calendar &gt; Secret address in iCal format. Outlook on the web: Settings &gt; Calendar &gt; Shared calendars &gt; Publish, then copy the ICS link.</p>
       </>);
       case 'ai': {
         const opts: [string, ReactNode, string, string, boolean][] = [

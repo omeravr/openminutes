@@ -157,6 +157,7 @@ export async function installEngine() {
 
 export async function requestPermission(kind) {
   if (!['mic', 'calendar', 'system', 'accessibility'].includes(kind)) return { error: 'unknown permission' };
+  if (kind === 'accessibility') execFile('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility']);
   const out = await run(OM_AUDIO, ['request', kind], 300_000);  // waits for the user to answer the macOS prompt
   let granted = false;
   try { granted = !!JSON.parse(out.trim().split('\n').pop()).granted; } catch {}
