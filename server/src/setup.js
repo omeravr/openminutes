@@ -51,13 +51,15 @@ export async function setupStatus() {
   ]);
   let p = {};
   try { p = JSON.parse(perms || '{}'); } catch {}
+  let claudeLoggedIn = false;
+  if (claude) try { claudeLoggedIn = !!JSON.parse(await run(claude, ['auth', 'status'], 15_000) || '{}').loggedIn; } catch {}
   // AVAuthorizationStatus / EKAuthorizationStatus: 0 not asked, 1 restricted, 2 denied, 3 granted (EventKit 4 = write only)
   const state = (v) => (v === 3 ? 'granted' : v === 0 || v === undefined ? 'ask' : 'denied');
   const s = getSettings();
   return {
     done: !!s.setupDone,
     name: s.myName || (fullName || os.userInfo().username).trim().split(/\s+/)[0],
-    engine: !!engine, brew: !!brew, claude: !!claude, codex: !!codex, ollama,
+    engine: !!engine, brew: !!brew, claude: !!claude, claudeLoggedIn, claudeInstalling: !!installingClaude, codex: !!codex, ollama,
     permissions: { accessibility: p.accessibility ? 'granted' : 'ask', microphone: state(p.microphone), calendar: state(p.calendar), systemAudio: p.systemAudio === 0 || (p.systemAudio == null || p.systemAudio === -1) && s.systemAudioOk ? 'granted' : p.systemAudio === 1 ? 'denied' : 'ask' },
     models: MODEL_SOURCES.map((m) => ({ id: m.id, label: m.label, size: m.size, present: fs.existsSync(path.join(MODELS_DIR, m.file)), ...progress[m.id] })),
   };
@@ -140,6 +142,26 @@ async function fetchRange(url, { file, from, to }, tick) {
     clearTimeout(stall);
     if (out && !out.writableEnded) await new Promise((res) => out.end(res));  // flush before a retry appends
   }
+}
+
+// Claude Code via its official installer (no Homebrew or Node needed); streams output like the engine install
+let installingClaude = null;
+export function installClaude() {
+  if (installingClaude) return { started: true };
+  installingClaude = spawn('/bin/bash', ['-c', 'curl -fsSL https://claude.ai/install.sh | bash'], { env: { ...process.env, HOME: os.homedir() } });
+  const line = (d) => bus.emit('setup', { claude: 'installing', line: String(d).trim().split('\n').pop() });
+  installingClaude.stdout.on('data', line);
+  installingClaude.stderr.on('data', line);
+  installingClaude.on('exit', (code) => { installingClaude = null; bus.emit('setup', { claude: code === 0 ? 'done' : 'failed' }); });
+  return { started: true };
+}
+
+// runs the Claude sign-in in a Terminal window (it needs one to finish); the wizard polls auth status until it flips
+export async function loginClaude() {
+  const claude = await which('claude');
+  if (!claude) throw new Error('Install Claude Code first');
+  execFile('osascript', ['-e', `tell application "Terminal" to do script ${JSON.stringify(`'${claude}' auth login`)}`, '-e', 'tell application "Terminal" to activate']);
+  return { started: true };
 }
 
 // whisper.cpp via Homebrew; streams its output so the wizard can show it is alive

@@ -9,7 +9,7 @@ const ago = (iso: string) => {
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 2880 ? 'yesterday' : `${Math.round(m / 1440)} days ago`;
 };
 
-function CalendarPicker({ hidden, set }: { hidden: string[]; set: (patch: any) => Promise<void> }) {
+export function CalendarPicker({ hidden, set }: { hidden: string[]; set: (patch: any) => Promise<void> }) {
   const { data: cals } = useApi<string[]>('/calendars');
   if (!cals?.length) return null;
   return (

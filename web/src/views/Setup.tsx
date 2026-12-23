@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, Check, Users, Copy, Loader2, Mic, Calendar, Volume2, Sparkles, Cloud, Lock, AudioLines, Download, PartyPopper, Hand, HardDrive, Terminal, Phone } from 'lucide-react';
 import { api, useApi, useEvent, useFlash, fmtDate, fmtTime } from '../api';
+import { toast } from '../App';
+import { CalendarPicker } from './Settings';
 
 type Perm = 'granted' | 'ask' | 'denied';
 type Model = { id: string; label: string; size: number; present: boolean; bytes?: number; total?: number; done?: boolean; error?: string };
-type Status = { done: boolean; name: string; engine: boolean; brew: boolean; claude: boolean; codex: boolean; ollama: boolean; permissions: { microphone: Perm; calendar: Perm; systemAudio: Perm; accessibility?: Perm }; models: Model[] };
+type Status = { done: boolean; name: string; engine: boolean; brew: boolean; claude: boolean; claudeLoggedIn?: boolean; claudeInstalling?: boolean; codex: boolean; ollama: boolean; permissions: { microphone: Perm; calendar: Perm; systemAudio: Perm; accessibility?: Perm }; models: Model[] };
 
 const STEPS = ['welcome', 'engine', 'models', 'permissions', 'calendar', 'ai', 'backup', 'done'] as const;
 type Step = (typeof STEPS)[number];
@@ -38,6 +40,34 @@ export function AccessibilityRow() {
   );
 }
 
+// Work Outlook through Claude, as a checklist: install Claude, sign in, connect Microsoft 365, turn on
+function WorkOutlook({ st, reload, on, save }: { st: Status; reload: () => void; on: boolean; save: (patch: any) => Promise<any> }) {
+  const [line, setLine] = useState<string | null>(st.claudeInstalling ? '' : null);
+  const [waiting, setWaiting] = useState(false);
+  useEvent('setup', (d) => { if (d.claude === 'installing') setLine(d.line || ''); if (d.claude === 'done' || d.claude === 'failed') { setLine(null); reload(); } });
+  // signing in happens in the browser: poll until Claude reports it
+  useEffect(() => { if (!waiting || st.claudeLoggedIn) return; const t = setInterval(reload, 3000); return () => clearInterval(t); }, [waiting, st.claudeLoggedIn]);
+  const step = (done: boolean, title: string, action: ReactNode) => (
+    <div className="setup-mrow"><span className="grow">{title}</span>{done ? <Check size={14} className="setup-green" /> : action}</div>
+  );
+  return (
+    <div className="setup-row" style={{ alignItems: 'flex-start', display: 'block' }}>
+      <div className="t">Work Outlook (through Claude)</div>
+      <div className="d">For work calendars your company keeps locked down. Read only.</div>
+      <div className="setup-list" style={{ marginTop: 10 }}>
+        {step(st.claude, '1. Install Claude', line !== null
+          ? <span className="row small muted" style={{ gap: 6, maxWidth: 260 }}><Loader2 size={13} className="spin" /><span className="ellipsis">{line || 'Installing'}</span></span>
+          : <button className="btn sm primary" onClick={() => api('/setup/claude/install', { method: 'POST' }).then(() => setLine(''))}>Install</button>)}
+        {step(st.claudeLoggedIn, '2. Sign in to Claude', !st.claude ? <span className="faint small">after step 1</span>
+          : waiting ? <span className="row small muted" style={{ gap: 6 }}><Loader2 size={13} className="spin" />Finish in the browser</span>
+          : <button className="btn sm primary" onClick={() => api('/setup/claude/login', { method: 'POST' }).then(() => setWaiting(true)).catch((e) => toast(e.message))}>Sign in</button>)}
+        {step(false, '3. Connect Microsoft 365 in Claude', <button className="btn sm" disabled={!st.claudeLoggedIn} onClick={() => window.open('https://claude.ai/settings/connectors', '_blank')}>Open connectors</button>)}
+      </div>
+      {st.claudeLoggedIn && <OutlookViaClaude on={on} save={save} />}
+    </div>
+  );
+}
+
 function OutlookViaClaude({ on, save }: { on: boolean; save: (patch: any) => Promise<any> }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -55,8 +85,8 @@ function OutlookViaClaude({ on, save }: { on: boolean; save: (patch: any) => Pro
   return (
     <div className="setup-row" style={{ alignItems: 'flex-start' }}>
       <div className="grow">
-        <div className="t">Outlook via Claude</div>
-        <div className="d">Reads your work Outlook calendar hourly through Claude, read only. Works when your company blocks other apps.</div>
+        <div className="t">4. Turn on</div>
+        <div className="d">Reads your Outlook hourly. Turning it on checks the connection.</div>
         {busy && <div className="d row" style={{ gap: 6, marginTop: 8 }}><Loader2 size={13} className="spin" />Reading your Outlook through Claude, about a minute...</div>}
         {msg?.ok && <div className="d setup-green" style={{ marginTop: 8 }}>{msg.text}</div>}
         {msg && !msg.ok && <div className="d" style={{ marginTop: 8 }}>
@@ -324,7 +354,8 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
         <p className="sub">See who is in each meeting and get meetings named for you.</p>
         <ConnectCalendar />
         <div className="peek-h" style={{ marginTop: 20 }}>Other ways</div>
-        {st.claude && <OutlookViaClaude on={!!s.outlookViaClaude} save={save} />}
+        <WorkOutlook st={st} reload={load} on={!!s.outlookViaClaude} save={save} />
+        <CalendarPicker hidden={s.hiddenCalendars || []} set={save} />
         <label className="setup-field">Calendar link (optional)
           <input className="input" defaultValue={s.icsUrl} placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" onBlur={(e) => e.target.value.trim() !== (s.icsUrl || '') && save({ icsUrl: e.target.value.trim() })} />
         </label>
