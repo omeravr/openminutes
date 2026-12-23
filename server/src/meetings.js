@@ -8,6 +8,7 @@ import { wavBuffer } from './whisper.js';
 import { RECORDINGS_DIR } from './config.js';
 import { summarize } from './ai.js';
 import { bus } from './bus.js';
+import { job } from './jobs.js';
 
 export const getMeeting = (id) => parseMeeting(db.prepare('SELECT * FROM meetings WHERE id = ?').get(id));
 
@@ -63,10 +64,14 @@ function processInChild(dir, settings, onProgress) {
   });
 }
 
-export async function runProcessing(id) {
+export function runProcessing(id) {
+  return job(`proc:${id}`, `Transcribing ${getMeeting(id)?.title || 'meeting'}`, (set) => processMeeting(id, set));
+}
+
+async function processMeeting(id, set) {
   let m = getMeeting(id);
   const settings = getSettings();
-  const progress = (p, label) => updateMeeting(id, { progress: { p, label } });
+  const progress = (p, label) => { updateMeeting(id, { progress: { p, label } }); set(`${Math.round(p * 100)}%`); };
   try {
     updateMeeting(id, { status: 'processing', error: null });
     const { transcript, embeddings, duration } = await processInChild(m.audio_dir, { ...settings, languages: meetingLanguages(m, settings) }, progress);

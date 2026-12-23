@@ -1,5 +1,6 @@
 import http from 'node:http';
 import fs from 'node:fs';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { PORT, WEB_DIST, RECORDINGS_DIR } from './config.js';
 import { db, now, uid, getSettings, setSettings, blocksToText, index, unindex, parseMeeting, meetingText } from './db.js';
@@ -15,6 +16,7 @@ import { saveLinksForPage, saveLinks, resolveOrCreate, backlinks, suggest, listP
 import { stopServers } from './whisper.js';
 import { checkUpdate, installUpdate } from './update.js';
 import { driveStatus, connect as driveConnect, callback as driveCallback, disconnect as driveDisconnect, listDriveBackups, uploadBackup, restoreFromDrive } from './gdrive.js';
+import { listJobs } from './jobs.js';
 
 const routes = [];
 const route = (method, pattern, fn) => routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), fn });
@@ -211,6 +213,12 @@ route('POST', '/api/ask', async (_p, b) => {
 });
 
 route('GET', '/api/settings', () => getSettings());
+route('GET', '/api/jobs', () => listJobs());
+route('POST', '/api/open', (_p, b) => {
+  if (!/^(https:\/\/|x-apple\.systempreferences:)/.test(b?.url || '')) return [400, { error: 'only web pages and System Settings' }];
+  execFile('open', [b.url]);
+  return { ok: true };
+});
 route('GET', '/api/calendars', async () => [...new Set((await eventKit(30)).events?.map((e) => `${e.account}/${e.calendar}`) || [])].sort());
 route('GET', '/api/setup', () => setupStatus());
 route('POST', '/api/setup/models', () => downloadModels());
@@ -281,7 +289,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
     const send = (type) => (data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data ?? {})}\n\n`);
-    const handlers = Object.fromEntries(['status', 'meeting', 'tasks', 'pages', 'toast', 'live', 'setup', 'update'].map((t) => [t, send(t)]));
+    const handlers = Object.fromEntries(['status', 'meeting', 'tasks', 'pages', 'toast', 'live', 'setup', 'update', 'jobs'].map((t) => [t, send(t)]));
     for (const [t, h] of Object.entries(handlers)) bus.on(t, h);
     handlers.status(status());
     const ka = setInterval(() => res.write(': ka\n\n'), 20000);

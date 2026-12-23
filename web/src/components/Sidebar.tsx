@@ -187,6 +187,7 @@ export default function Sidebar({ view, id, tab, onSearch, onAsk }: { view: stri
         <div className="add-row" {...press(() => newPage())}><Plus size={14} /> New page</div>
       </Section>
       <div className="spacer" />
+      <ActivityRow />
       <UpdateRow />
       <Nav to="settings" icon={<Settings size={17} />} label="Settings" />
     </aside>
@@ -194,6 +195,18 @@ export default function Sidebar({ view, id, tab, onSearch, onAsk }: { view: stri
 }
 
 // shows only when a newer release exists (checked every 6 h by the server)
+// whatever runs in the background (Outlook sync, Drive backup, transcription, update), so nothing looks stuck
+function ActivityRow() {
+  const { data, setData } = useApi<{ id: string; label: string; detail: string }[]>('/jobs');
+  useEvent('jobs', setData);
+  if (!data?.length) return null;
+  return <>{data.map((j) => (
+    <div key={j.id} className="add-row" style={{ cursor: 'default' }} title={j.label}>
+      <Loader2 size={14} className="spin" /><span className="ellipsis">{j.label}</span>{j.detail && <span className="count">{j.detail}</span>}
+    </div>
+  ))}</>;
+}
+
 function UpdateRow() {
   const { data: u } = useApi<{ available: boolean; latest?: string }>('/update');
   const [busy, setBusy] = useState(false);

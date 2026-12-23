@@ -9,6 +9,7 @@ import { db, getSettings, setSettings } from './db.js';
 import { ROOT, DATA_DIR, PORT } from './config.js';
 import { bus } from './bus.js';
 import { restore } from './backup.js';
+import { job } from './jobs.js';
 
 const KEEP = 14;
 const FOLDER = 'OpenMinutes Backups';
@@ -119,6 +120,10 @@ export async function listDriveBackups() {
 }
 
 export async function uploadBackup() {
+  return job('drive', 'Backing up to Google Drive', uploadBackupNow);
+}
+
+async function uploadBackupNow() {
   const parent = await folderId();
   const name = `openminutes-${new Date().toISOString().slice(0, 10)}.db`;
   const snap = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'om-drive-')), name);
@@ -140,6 +145,10 @@ export async function uploadBackup() {
 }
 
 export async function restoreFromDrive(id) {
+  return job('drive-restore', 'Restoring from Google Drive', () => restoreDrive(id));
+}
+
+async function restoreDrive(id) {
   const f = (await listDriveBackups()).find((x) => x.id === id);
   if (!f) throw new Error('Backup not found in Google Drive');
   const r = await drive(`/files/${id}?alt=media`);

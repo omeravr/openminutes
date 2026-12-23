@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { ROOT } from './config.js';
 import { bus } from './bus.js';
+import { job } from './jobs.js';
 
 const REPO = 'omeravr/openminutes';
 const VERSION_FILE = path.join(ROOT, 'VERSION');  // written by release.sh; absent in dev checkouts
@@ -32,6 +33,10 @@ export async function checkUpdate(force = false) {
 }
 
 export async function installUpdate() {
+  return job('update', 'Updating OpenMinutes', (set) => install(set));
+}
+
+async function install(set) {
   const u = await checkUpdate();
   if (!u.available) throw new Error('Already up to date');
   if (!APP.endsWith('.app')) throw new Error('Not running from an installed app');
@@ -46,7 +51,7 @@ export async function installUpdate() {
     got += chunk.length;
     if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
     const p = total ? Math.floor((got / total) * 100) : -1;
-    if (p !== pct) { pct = p; bus.emit('update', { text: total ? `Downloading ${p}%` : 'Downloading...' }); }
+    if (p !== pct) { pct = p; bus.emit('update', { text: total ? `Downloading ${p}%` : 'Downloading...' }); set(total ? `${p}%` : ''); }
   }
   await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
   bus.emit('update', { text: 'Installing...' });

@@ -5,6 +5,17 @@ import { toast } from '../App';
 import { CalendarPicker } from './Settings';
 
 type Perm = 'granted' | 'ask' | 'denied';
+
+// opens a web page in the default browser or a System Settings pane, from setup or Settings
+const PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_';
+export const LINKS = {
+  mic: `${PANE}Microphone`, calendar: `${PANE}Calendars`, system: `${PANE}ScreenCapture`, accessibility: `${PANE}Accessibility`,
+  claudeConnectors: 'https://claude.ai/settings/connectors',
+  googleCalendar: 'https://calendar.google.com/calendar/r/settings',
+  outlookPublish: 'https://outlook.office.com/calendar/options/calendar/SharedCalendars',
+};
+export const openLink = (url: string) => api('/open', { body: { url } }).catch((e) => toast(e.message));
+export const LinkBtn = ({ url, children }: { url: string; children: ReactNode }) => <button className="btn sm ghost" onClick={() => openLink(url)}>{children}</button>;
 type Model = { id: string; label: string; size: number; present: boolean; bytes?: number; total?: number; done?: boolean; error?: string };
 type Status = { done: boolean; name: string; engine: boolean; brew: boolean; claude: boolean; claudeLoggedIn?: boolean; claudeInstalling?: boolean; codex: boolean; ollama: boolean; permissions: { microphone: Perm; calendar: Perm; systemAudio: Perm; accessibility?: Perm }; models: Model[] };
 
@@ -30,7 +41,7 @@ export function AccessibilityRow() {
       <div className="grow">
         <div className="t">Know who's on the call</div>
         <div className="d">{asked && state !== 'granted'
-          ? <>In System Settings &gt; Privacy &amp; Security &gt; Accessibility, turn on OpenMinutes (or add it with +). This updates by itself.</>
+          ? <>In System Settings &gt; Privacy &amp; Security &gt; Accessibility, turn on OpenMinutes (or add it with +). This updates by itself. <LinkBtn url={LINKS.accessibility}>Open Accessibility settings</LinkBtn></>
           : 'Reads names from the Zoom, Teams or Slack call window so speakers get real names. Optional.'}</div>
       </div>
       {state === 'granted'
@@ -38,6 +49,11 @@ export function AccessibilityRow() {
         : <button className="btn sm" onClick={() => api('/setup/permission/accessibility', { method: 'POST' }).catch(() => {}).then(() => setAsked(true))}>Allow</button>}
     </div>
   );
+}
+
+export function WorkOutlookSettings({ on, save }: { on: boolean; save: (patch: any) => Promise<any> }) {
+  const { data: st, reload } = useApi<Status>('/setup');
+  return st ? <WorkOutlook st={st} reload={reload} on={on} save={save} /> : null;
 }
 
 // Work Outlook through Claude, as a checklist: install Claude, sign in, connect Microsoft 365, turn on
@@ -61,7 +77,7 @@ function WorkOutlook({ st, reload, on, save }: { st: Status; reload: () => void;
         {step(st.claudeLoggedIn, '2. Sign in to Claude', !st.claude ? <span className="faint small">after step 1</span>
           : waiting ? <span className="row small muted" style={{ gap: 6 }}><Loader2 size={13} className="spin" />Finish in the browser</span>
           : <button className="btn sm primary" onClick={() => api('/setup/claude/login', { method: 'POST' }).then(() => setWaiting(true)).catch((e) => toast(e.message))}>Sign in</button>)}
-        {step(false, '3. Connect Microsoft 365 in Claude', <button className="btn sm" disabled={!st.claudeLoggedIn} onClick={() => window.open('https://claude.ai/settings/connectors', '_blank')}>Open connectors</button>)}
+        {step(false, '3. Connect Microsoft 365 in Claude', <button className="btn sm" disabled={!st.claudeLoggedIn} onClick={() => openLink(LINKS.claudeConnectors)}>Open connectors</button>)}
       </div>
       {st.claudeLoggedIn && <OutlookViaClaude on={on} save={save} />}
     </div>
@@ -92,7 +108,7 @@ function OutlookViaClaude({ on, save }: { on: boolean; save: (patch: any) => Pro
         {msg && !msg.ok && <div className="d" style={{ marginTop: 8 }}>
           <div style={{ color: 'var(--red)' }}>{msg.text}</div>
           <div style={{ marginTop: 6 }}>Connect Microsoft 365 to Claude with your work account, then turn this off and on again.</div>
-          <button className="btn sm" style={{ marginTop: 8 }} onClick={() => window.open('https://claude.ai/settings/connectors', '_blank')}>Open Claude connectors</button>
+          <button className="btn sm" style={{ marginTop: 8 }} onClick={() => openLink(LINKS.claudeConnectors)}>Open Claude connectors</button>
         </div>}
       </div>
       <input type="checkbox" className="toggle" checked={on} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
@@ -123,7 +139,7 @@ export function ConnectCalendar() {
           <button className={`btn sm ${perm === 'granted' ? 'primary' : ''}`} disabled={!!busy} onClick={() => run('open', () => api('/setup/open-accounts', { method: 'POST' }))}>Open Internet Accounts</button>
           <button className="btn sm ghost" disabled={!!busy} onClick={check}>{busy === 'check' && <Loader2 size={13} className="spin" />}I've added it</button>
         </div>
-        {perm === 'denied' && <div className="d" style={{ marginTop: 8 }}>Calendar access is turned off. Open System Settings &gt; Privacy &amp; Security &gt; Calendars to turn it on.</div>}
+        {perm === 'denied' && <div className="d" style={{ marginTop: 8 }}>Calendar access is turned off. Turn on OpenMinutes in System Settings &gt; Privacy &amp; Security &gt; Calendars. <LinkBtn url={LINKS.calendar}>Open Calendar settings</LinkBtn></div>}
         {busy === 'check' && <div className="d" style={{ marginTop: 8 }}>Checking your calendars...</div>}
         {msg && <div className="d" style={{ marginTop: 8 }}>{msg}</div>}
       </div>
@@ -276,9 +292,10 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
   const perm = (kind: 'mic' | 'calendar' | 'system', state: Perm, icon: ReactNode, title: string, desc: string) => (
     <div className="setup-row" key={kind}>
       <div className="setup-ico">{icon}</div>
-      <div className="grow"><div className="t">{title}</div><div className="d">{state === 'denied' ? 'Turned off. Open System Settings > Privacy & Security to turn it on.' : desc}</div></div>
+      <div className="grow"><div className="t">{title}</div><div className="d">{state === 'denied' ? 'Turned off in System Settings. Turn on OpenMinutes there.' : desc}</div></div>
       {state === 'granted'
         ? <span className="setup-ok"><Check size={14} strokeWidth={3} /></span>
+        : state === 'denied' ? <LinkBtn url={LINKS[kind]}>Open settings</LinkBtn>
         : <button className="btn sm" disabled={!!asking} onClick={() => allow(kind)}>{asking === kind ? <Loader2 size={13} className="spin" /> : null}{asking === kind ? 'Waiting' : 'Allow'}</button>}
     </div>
   );
@@ -360,6 +377,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
           <input className="input" defaultValue={s.icsUrl} placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" onBlur={(e) => e.target.value.trim() !== (s.icsUrl || '') && save({ icsUrl: e.target.value.trim() })} />
         </label>
         <p className="faint small">Google Calendar: Settings &gt; your calendar &gt; Secret address in iCal format. Outlook on the web: Settings &gt; Calendar &gt; Shared calendars &gt; Publish, then copy the ICS link.</p>
+        <div className="row wrap" style={{ gap: 6 }}><LinkBtn url={LINKS.googleCalendar}>Open Google Calendar settings</LinkBtn><LinkBtn url={LINKS.outlookPublish}>Open Outlook publish page</LinkBtn></div>
       </>);
       case 'ai': {
         const opts: [string, ReactNode, string, string, boolean][] = [
@@ -383,7 +401,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
             <div className="grow">
               <div className="t">Ollama is not installed or not running</div><div className="d">Local AI needs Ollama. After installing, open it once.</div>
               <div className="row wrap" style={{ gap: 6, marginTop: 10 }}>
-                <button className="btn sm primary" onClick={() => window.open('https://ollama.com/download', '_blank')}><Download size={13} />Install Ollama (free, runs AI on this Mac)</button>
+                <button className="btn sm primary" onClick={() => openLink('https://ollama.com/download')}><Download size={13} />Install Ollama (free, runs AI on this Mac)</button>
                 <button className="btn sm ghost" onClick={() => load()}>Check again</button>
               </div>
             </div>

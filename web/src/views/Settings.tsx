@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { api, useApi, useEvent, useFlash, navigate, fmtDate, fmtTime } from '../api';
 import { toast } from '../App';
-import { ConnectCalendar, AccessibilityRow, RestoreButton, DriveRow, BACKUP_COPY, type Backup } from './Setup';
+import { ConnectCalendar, AccessibilityRow, RestoreButton, DriveRow, BACKUP_COPY, WorkOutlookSettings, LinkBtn, LINKS, type Backup } from './Setup';
 
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -172,11 +172,12 @@ export default function Settings() {
         <CalendarPicker hidden={s.hiddenCalendars || []} set={set} />
         <div style={{ margin: '8px 0 4px' }}><AccessibilityRow /></div>
         <div className="peek-h" style={{ marginTop: 14 }}>Other ways to connect a calendar</div>
-        <Row title="Outlook via Claude" desc="Reads your Outlook calendar hourly through Claude's Microsoft 365 connector (read-only, about $0.01 per sync). Works when your tenant blocks other apps.">
-          <input type="checkbox" checked={!!s.outlookViaClaude} onChange={(e) => set({ outlookViaClaude: e.target.checked })} />
-        </Row>
+        <div style={{ margin: '8px 0 4px' }}><WorkOutlookSettings on={!!s.outlookViaClaude} save={set} /></div>
         <Row title="Calendar link (ICS)" desc="Google Calendar: Settings &gt; your calendar &gt; Secret address in iCal format. Outlook web: Settings &gt; Calendar &gt; Shared calendars &gt; Publish &gt; ICS link.">
-          <input className="input" style={{ width: 340 }} defaultValue={s.icsUrl} placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" onBlur={(e) => set({ icsUrl: e.target.value.trim() })} />
+          <div style={{ display: 'grid', gap: 6, justifyItems: 'end' }}>
+            <input className="input" style={{ width: 340 }} defaultValue={s.icsUrl} placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" onBlur={(e) => set({ icsUrl: e.target.value.trim() })} />
+            <div className="row" style={{ gap: 4 }}><LinkBtn url={LINKS.googleCalendar}>Google Calendar settings</LinkBtn><LinkBtn url={LINKS.outlookPublish}>Outlook publish page</LinkBtn></div>
+          </div>
         </Row>
         <Row title="Jira base URL" desc="Ticket keys on tasks link here.">
           <input className="input" style={{ width: 340 }} defaultValue={s.jiraUrl} placeholder="https://your-org.atlassian.net" onBlur={(e) => set({ jiraUrl: e.target.value.trim().replace(/\/$/, '') })} />

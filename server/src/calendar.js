@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { OM_AUDIO } from './config.js';
 import { db } from './db.js';
+import { job } from './jobs.js';
 
 const require = createRequire(import.meta.url);
 const ical = require('node-ical');
@@ -91,7 +92,7 @@ export async function syncCalendar(settings, days = 21, { force = false } = {}) 
   else if (ek.error) status.errors.push(`Calendar access: ${ek.error}`);
   if (settings.outlookViaClaude && (force || Date.now() - lastOutlookAt() > 55 * 60e3)) {
     try {
-      events.push(...(await outlookViaClaude(Math.min(days, 14))).map((e) => ({ ...e, source: 'outlook' })));
+      events.push(...(await job('outlook', 'Syncing Outlook', () => outlookViaClaude(Math.min(days, 14)))).map((e) => ({ ...e, source: 'outlook' })));
       status.outlook = true;
       db.prepare("INSERT INTO settings(key, value) VALUES('outlook:last', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(Date.now()));
     } catch (e) { status.errors.push(e.message); keepOutlook(events); }  // a failed refresh must not wipe what we have
