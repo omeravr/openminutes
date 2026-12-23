@@ -17,6 +17,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     var status: NSStatusItem!
     var recordItem: NSMenuItem!
     var timer: Timer?
+    var banner: NSPanel?
+    var wasRecording = false
+    var lastTitle = "meeting"
+    let iso: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         startServer()
@@ -170,15 +174,69 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     func poll() {
         URLSession.shared.dataTask(with: base.appendingPathComponent("api/status")) { [weak self] data, _, _ in
             guard let data, let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-            let rec = j["recording"] is [String: Any]
+            let r = j["recording"] as? [String: Any]
+            let rec = r != nil
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.recordItem.title = rec ? "Stop recording" : "Start recording"
                 self.status.button?.image = NSImage(systemSymbolName: rec ? "record.circle.fill" : "waveform", accessibilityDescription: nil)
                 self.status.button?.contentTintColor = rec ? .systemRed : nil
+                // elapsed time next to the icon, so a running recording is obvious at a glance
+                let started = (r?["startedAt"] as? String).flatMap { self.iso.date(from: $0) }
+                let secs = started.map { Int(Date().timeIntervalSince($0)) } ?? 0
+                self.status.button?.attributedTitle = rec
+                    ? NSAttributedString(string: String(format: " %d:%02d", secs / 60, secs % 60), attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)])
+                    : NSAttributedString(string: "")
+                if rec && !self.wasRecording { self.showBanner("Recording", r?["title"] as? String ?? "Meeting", stop: true) }
+                if !rec && self.wasRecording { self.showBanner("Recording stopped", "Transcribing \(self.lastTitle)", stop: false) }
+                if let t = r?["title"] as? String { self.lastTitle = t }
+                self.wasRecording = rec
             }
         }.resume()
     }
+
+    // small panel at the top right when a recording starts (Stop button) or stops (Open button); fades after 6s
+    func showBanner(_ heading: String, _ title: String, stop isStart: Bool) {
+        banner?.close()
+        guard let screen = NSScreen.main else { return }
+        let w: CGFloat = 320, h: CGFloat = 64
+        let f = screen.visibleFrame
+        let p = NSPanel(contentRect: NSRect(x: f.maxX - w - 16, y: f.maxY - h - 12, width: w, height: h), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        p.level = .statusBar
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        let bg = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: w, height: h))
+        bg.material = .hudWindow
+        bg.state = .active
+        bg.wantsLayer = true
+        bg.layer?.cornerRadius = 12
+        let dot = NSImageView(frame: NSRect(x: 14, y: 22, width: 20, height: 20))
+        dot.image = NSImage(systemSymbolName: isStart ? "record.circle.fill" : "checkmark.circle.fill", accessibilityDescription: heading)
+        dot.contentTintColor = isStart ? .systemRed : .systemGreen
+        let head = NSTextField(labelWithString: heading)
+        head.font = .boldSystemFont(ofSize: 13)
+        head.frame = NSRect(x: 44, y: 34, width: 190, height: 18)
+        let sub = NSTextField(labelWithString: title)
+        sub.font = .systemFont(ofSize: 12)
+        sub.textColor = .secondaryLabelColor
+        sub.lineBreakMode = .byTruncatingTail
+        sub.frame = NSRect(x: 44, y: 14, width: 190, height: 18)
+        let stop = NSButton(title: isStart ? "Stop" : "Open", target: self, action: isStart ? #selector(bannerStop) : #selector(bannerOpen))
+        stop.bezelStyle = .rounded
+        stop.frame = NSRect(x: w - 76, y: 18, width: 64, height: 28)
+        [dot, head, sub, stop].forEach { bg.addSubview($0) }
+        p.contentView = bg
+        p.orderFrontRegardless()
+        banner = p
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self, weak p] in
+            guard let p, self?.banner === p else { return }
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.4; p.animator().alphaValue = 0 }) { p.close() }
+        }
+    }
+    @objc func bannerStop() { banner?.close(); toggleRecord() }
+    @objc func bannerOpen() { banner?.close(); showWindow() }
 
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows f: Bool) -> Bool { showWindow(); return true }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }

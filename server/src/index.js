@@ -39,7 +39,7 @@ const indexTask = (t) => index('task', t.id, t.title, `${t.notes || ''} ${t.proj
 
 // ---- recording
 route('GET', '/api/status', () => status());
-route('POST', '/api/record/start', () => startRecording({ source: 'manual' }));
+route('POST', '/api/record/start', (_p, b) => startRecording({ source: 'manual', continueOf: b?.continueOf }));
 route('POST', '/api/record/stop', () => stopRecording());
 route('POST', '/api/record/pause', () => togglePause());
 route('POST', '/api/record/toggle', () => (status().recording ? stopRecording() : startRecording({ source: 'manual' })));

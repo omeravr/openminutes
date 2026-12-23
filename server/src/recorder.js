@@ -45,18 +45,19 @@ function captureContext(meetingId, app) {
   });
 }
 
-export function startRecording({ source = 'manual', app = null } = {}) {
+export function startRecording({ source = 'manual', app = null, continueOf = null } = {}) {
   if (state.recording) return status();
   state.dialog?.kill();  // started another way: close the "Record?" prompt
   app ||= state.micApps.map(appFor).find(Boolean) || null;  // call already running when started by hand
   const ev = currentEvent();
-  const title = ev?.title || `${app ? `${app} call` : 'Meeting'} ${new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`;
+  const cont = continueOf && getMeeting(continueOf);
+  const title = cont?.title || ev?.title || `${app ? `${app} call` : 'Meeting'} ${new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`;
   const startedAt = new Date().toISOString();
   const dir = path.join(RECORDINGS_DIR, startedAt.replace(/[:.]/g, '-'));
   const m = createMeeting({ title, source, app, event: ev, audioDir: dir });
   const proc = spawn(OM_AUDIO, ['record', dir], { stdio: ['ignore', 'pipe', 'pipe'] });
   state.proc = proc;
-  state.recording = { meetingId: m.id, title, app, startedAt, autoStop: !!app && getSettings().autoStop, eventEnd: ev?.end };
+  state.recording = { meetingId: m.id, continueOf: cont?.id, title, app, startedAt, autoStop: !!app && getSettings().autoStop, eventEnd: ev?.end };
   state.lastSeenApp = Date.now();
   startLive(m.id, dir);
   if (app) {
@@ -75,7 +76,8 @@ export function startRecording({ source = 'manual', app = null } = {}) {
     if (rec) {
       const m = updateMeeting(rec.meetingId, { ended_at: new Date().toISOString(), status: 'processing' });
       const earlier = recentParts(m);
-      if (earlier.length) mergeMeetings([...earlier, m.id]); else runProcessing(m.id);
+      if (rec.continueOf) mergeMeetings([rec.continueOf, m.id], { contiguous: true });
+      else if (earlier.length) mergeMeetings([...earlier, m.id]); else runProcessing(m.id);
     }
   });
   notify('Recording started', title);

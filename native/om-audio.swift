@@ -91,6 +91,7 @@ final class Recorder {
     let startHost = mach_absolute_time()
     var micWritten: Int64 = 0
     var micFmt: AVAudioFormat?
+    var restartGen = 0
     var lastMic = mach_absolute_time()
     var sysWritten: Int64 = 0
     var dbg = 0
@@ -132,8 +133,12 @@ final class Recorder {
         try engine.start()
         // Bluetooth mics (AirPods) switch mode when a call app opens them; the engine stops on that change.
         // Restart it on the new format, converting to the file's format, or the rest of the mic track is silence.
+        // waits for the new device to settle; a burst of changes restarts once
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            self?.restartMic("device changed")
+            guard let self else { return }
+            self.restartGen += 1
+            let gen = self.restartGen
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { if gen == self.restartGen { self.restartMic("device changed") } }
         }
     }
 
@@ -150,13 +155,18 @@ final class Recorder {
 
     func tapMic(_ fileFmt: AVAudioFormat) {
         let input = engine.inputNode
-        let fmt = input.outputFormat(forBus: 0)
+        let hw = input.inputFormat(forBus: 0)
         // no input device right now (headset switching, screen locked): installTap would throw and abort; the watchdog retries
-        guard fmt.sampleRate > 0, fmt.channelCount > 0 else { return }
-        let conv = fmt == fileFmt ? nil : AVAudioConverter(from: fmt, to: fileFmt)
-        input.installTap(onBus: 0, bufferSize: 4096, format: fmt) { [weak self] inBuf, when in
+        guard hw.sampleRate > 0, hw.channelCount > 0 else { return }
+        input.removeTap(onBus: 0)
+        var conv: AVAudioConverter?
+        // format nil: the tap takes the device's live format. Passing a format raises an uncatchable
+        // exception when a headset switch changes the device format mid-call (crashed recordings on 23/12).
+        input.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] inBuf, when in
             guard let self, let f = self.micFile else { return }
             self.lastMic = mach_absolute_time()
+            let fmt = inBuf.format
+            if fmt == fileFmt { conv = nil } else if conv?.inputFormat != fmt { conv = AVAudioConverter(from: fmt, to: fileFmt) }
             var buf = inBuf
             if let conv {
                 let cap = AVAudioFrameCount(Double(inBuf.frameLength) * fileFmt.sampleRate / fmt.sampleRate) + 64

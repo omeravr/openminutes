@@ -141,7 +141,8 @@ export function renameSpeaker(id, speaker, { name, email = '' }) {
 }
 
 // Join recordings of one meeting (split by a restart) into the earliest one, keeping the real time gaps.
-export function mergeMeetings(ids) {
+// contiguous: parts follow each other with a 1s gap instead of real wall-clock gaps (continuing a meeting days later)
+export function mergeMeetings(ids, { contiguous = false } = {}) {
   const parts = ids.map(getMeeting).filter((m) => m?.audio_dir).sort((a, b) => a.started_at.localeCompare(b.started_at));
   if (parts.length < 2) return parts[0];
   const [base] = parts, t0 = Date.parse(base.started_at);
@@ -153,7 +154,7 @@ export function mergeMeetings(ids) {
     for (const p of parts) {
       const s = to16k(path.join(p.audio_dir, `${ch}.wav`), path.join(dir, `${ch}.part.wav`));
       if (!s) continue;
-      const at = Math.round(((Date.parse(p.started_at) - t0) / 1000) * 16000);
+      const at = contiguous ? len + (len ? 16000 : 0) : Math.round(((Date.parse(p.started_at) - t0) / 1000) * 16000);
       if (at > len) { chunks.push(new Float32Array(at - len)); len = at; }
       chunks.push(s); len += s.length;
     }

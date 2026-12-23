@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, AudioLines, FileText, Users, RefreshCw, Copy, Plus, Check, Trash2, Play, Pause, Square, AppWindow, CalendarDays, Languages, MapPin, Loader2 } from 'lucide-react';
+import { Sparkles, AudioLines, FileText, Users, RefreshCw, Copy, Plus, Check, Trash2, Play, Pause, Square, AppWindow, CalendarDays, Languages, MapPin, Loader2, Circle } from 'lucide-react';
 import LiveBox from '../components/LiveBox';
 import { api, navigate, useApi, useEvent, useEscape, useFlash, fmtDate, fmtTime, fmtDur, colorFor, initials, byOwner } from '../api';
 import { Elapsed, pauseRec, stopRec } from '../components/Sidebar';
@@ -60,6 +60,7 @@ export default function Meeting({ id, tab: routeTab }: { id: string; tab?: strin
       <div className="topbar">
         <div className="crumbs"><span className="crumb-link" onClick={() => navigate('#/meetings')}>Meetings</span> / <span dir="auto">{m.title}</span></div>
         {m.status === 'ready' && <button className="btn ghost sm" onClick={copyMd}>{flash === 'copied' ? <><Check size={14} />Copied</> : <><Copy size={14} />Copy summary</>}</button>}
+        {!live && m.status === 'ready' && <button className="btn ghost sm" title="Record more and add it to this meeting" onClick={() => api('/record/start', { body: { continueOf: id } }).catch((e) => toast(e.message))}><Circle size={10} fill="var(--red)" color="var(--red)" />Continue recording</button>}
         {!live && <button className="btn ghost sm" disabled={!!busy} onClick={() => run('reprocess', () => api(`/meetings/${id}/reprocess`, { method: 'POST' }))}><RefreshCw size={14} />Re-transcribe</button>}
         {armed === 'del'
           ? <><span className="small muted">Delete meeting and recording?</span><button className="btn sm danger-solid" onClick={() => api(`/meetings/${id}`, { method: 'DELETE' }).then(() => navigate('#/meetings')).catch((e) => toast(e.message))}>Delete</button><button className="btn ghost sm" onClick={() => arm(null)}>Cancel</button></>
