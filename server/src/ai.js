@@ -69,7 +69,8 @@ Meeting: "${meeting.title}". Attendees: ${attendees || 'unknown'}.${meeting.call
 Text read from the call app's windows during the call (noisy UI text: a huddle/call bar or call window title usually lists the participants; sidebar lists of channels, DMs and people are NOT participants):
 ${meeting.callContext}
 Use it to fill "speaker_names" when a participant clearly matches a speaker (e.g. a 1:1 call with one other participant).` : ''}
-The transcript is machine-generated and may contain Hebrew and English; fix obvious mis-hearings using context.
+The transcript is machine-generated and may contain Hebrew and English; fix obvious mis-hearings using context.${settings.vocabulary?.trim() ? `
+Known names and terms (use this exact spelling; a word that sounds like one of these is almost certainly it): ${settings.vocabulary.trim()}` : ''}
 Write everything in ${lang}. Keep product, system and ticket names in their original form.
 Return ONLY a JSON object, no prose:
 {"title": "specific title from the content, at most 6 words", "matches_event": true or false (does the conversation plausibly belong to the meeting named above?), "summary": "3-6 sentence overview", "speaker_names": {"Speaker N": "name"} (only names you are confident about, else {}),

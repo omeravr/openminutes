@@ -116,8 +116,8 @@ async function transcribeChunk(id, s, c, clip, start) {
   const lang = allowed.length === 1 ? allowed[0] : chooseLanguage(first, allowed, prior);
   for (const l of allowed) c.langs[l] = (c.langs[l] || 0) + (first.language_probabilities?.[l] || 0) * clip.length;
   let res = first;
-  if (lang === 'he' && settings.hebrewModel) res = await transcribe('hebrew', clip, 'he');
-  else if (!(first.detected_language || first.language || '').startsWith(lang)) res = await transcribe('turbo', clip, lang);
+  if (lang === 'he' && settings.hebrewModel) res = await transcribe('hebrew', clip, 'he', settings.vocabulary || '');
+  else if (!(first.detected_language || first.language || '').startsWith(lang)) res = await transcribe('turbo', clip, lang, settings.vocabulary || '');
   const text = collapseRepeats(res.text || '').replace(/[\u202A-\u202E\u200E\u200F]/g, '').replace(/\s+/g, ' ').trim().replace(/^[,."'\s]+/, '');
   if (!text || isHallucination(text, res)) return;
   const end = start + clip.length / 16000;

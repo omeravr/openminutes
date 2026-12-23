@@ -203,7 +203,7 @@ export function speakerLanguages(detected, allowed) {
 
 async function finishTurn({ turn, clip, res: first }, lang, settings, prevText) {
   let res = first;
-  const prompt = prevText.slice(-200);
+  const prompt = [settings.vocabulary?.trim(), prevText.slice(-200)].filter(Boolean).join('. ');
   if (lang === 'he' && settings.hebrewModel) res = await transcribe(settings.hebrewFast || !fs.existsSync(MODELS.hebrewLarge) ? 'hebrew' : 'hebrewLarge', clip, 'he', prompt);
   else if (!(first.detected_language || first.language || '').startsWith(lang)) res = await transcribe('turbo', clip, lang, prompt);
   // drop bidi control chars and the stray leading comma/quote whisper adds after a prompt

@@ -146,6 +146,9 @@ export default function Settings() {
         </Row>
 
         <h2 className="h">AI</h2>
+        <Row title="Words to get right" desc="Product, customer and people names, comma separated. Helps the transcript and summary spell them right (e.g. Acme, Kubernetes, Dana Levi).">
+          <input className="input" style={{ width: 340 }} defaultValue={s.vocabulary} placeholder="Acme, Kubernetes, Dana Levi" onBlur={(e) => set({ vocabulary: e.target.value.trim() })} />
+        </Row>
         <Row title="Summary language"><select className="input" value={s.summaryLanguage} onChange={(e) => set({ summaryLanguage: e.target.value })}>
           <option value="en">English</option><option value="he">Hebrew</option><option value="auto">Same as the meeting</option></select></Row>
         <Row title="AI for summaries and Ask" desc="Local runs on this Mac via Ollama, nothing leaves it. Auto uses Claude when installed, otherwise local.">

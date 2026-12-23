@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS = {
   languages: ['he', 'en', 'ru', 'uk'],        // allowed spoken languages; detection is restricted to these
   hebrewFast: false,             // false: ivrit large-v3 (accurate), true: ivrit turbo
   hebrewModel: true,              // route Hebrew speech to the ivrit.ai fine-tuned model
+  vocabulary: '',                // comma-separated names and terms the transcriber and summary should spell right
   summaryLanguage: 'en',          // 'en' | 'he' | 'auto'
   aiModel: 'sonnet',
   backupDir: '',                 // folder for daily database backups ('' = off)
