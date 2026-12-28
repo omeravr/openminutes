@@ -89,7 +89,7 @@ export default function Meetings({ id, tab }: { id?: string; tab?: string }) {
             <div key={day}>
               <div className="split-day">{day}</div>
               {ms.map((m) => (
-                <div key={m.id} role="option" aria-selected={m.id === sel} className={`mitem ${m.id === sel ? 'sel' : ''} ${m.id === sel && id ? 'picked' : ''}`} onClick={() => navigate(`#/meeting/${m.id}`)} onContextMenu={meetingMenu(m.id)}>
+                <div key={m.id} role="option" aria-selected={m.id === sel} className={`mitem ${m.id === sel ? 'sel' : ''} ${m.id === sel && id ? 'picked' : ''}`} onClick={() => navigate(`#/meeting/${m.id}`)} onContextMenu={meetingMenu(m.id, m.title)}>
                   <div className="row">
                     <span className="t" dir="auto">{m.title}</span>
                     <span className="when">{fmtTime(m.started_at)}</span>

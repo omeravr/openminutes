@@ -115,7 +115,7 @@ function MeetingRow({ m, current, tab, rec }: { m: any; current?: string; tab?: 
   const isOpen = open ?? current === m.id;  // the meeting you are on opens by itself
   return (
     <>
-      <div className={`tree-item ${current === m.id ? 'cur' : ''} ${rec ? 'live' : ''}`} onClick={() => navigate(`#/meeting/${m.id}`)} onContextMenu={meetingMenu(m.id)} title={m.title}>
+      <div className={`tree-item ${current === m.id ? 'cur' : ''} ${rec ? 'live' : ''}`} onClick={() => navigate(`#/meeting/${m.id}`)} onContextMenu={meetingMenu(m.id, m.title)} title={m.title}>
         <button className="icon-btn" aria-label={isOpen ? 'Collapse' : 'Expand'} onClick={(e) => { e.stopPropagation(); setOpen(!isOpen); }}>
           {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         </button>
