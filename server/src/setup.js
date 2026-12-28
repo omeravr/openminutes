@@ -7,6 +7,7 @@ import { execFile, spawn } from 'node:child_process';
 import { MODELS_DIR, OM_AUDIO, ROOT } from './config.js';
 import { getSettings, setSettings } from './db.js';
 import { bus } from './bus.js';
+import { job } from './jobs.js';
 
 const K2 = 'https://github.com/k2-fsa/sherpa-onnx/releases/download';
 export const MODEL_SOURCES = [
@@ -67,17 +68,30 @@ export async function setupStatus() {
 
 let downloading = null;
 export function downloadModels() {
-  downloading ||= (async () => {
+  downloading ||= job('models', 'Downloading speech models', async (set) => {
     fs.mkdirSync(MODELS_DIR, { recursive: true });
-    for (const m of MODEL_SOURCES) {
+    // small models first: transcription can't start without them, and they take seconds
+    for (const m of [...MODEL_SOURCES].sort((a, b) => a.size - b.size)) {
       const dest = path.join(MODELS_DIR, m.file);
       if (fs.existsSync(dest)) continue;
+      set(m.label);
       try { await fetchTo(m, dest); progress[m.id] = { done: true }; }
       catch (e) { progress[m.id] = { error: String(e.message || e) }; }
       bus.emit('setup', { model: m.id, ...progress[m.id] });
     }
-  })().finally(() => { downloading = null; });
+  }).finally(() => { downloading = null; });
   return { started: true };
+}
+
+const missingModels = () => MODEL_SOURCES.filter((m) => !fs.existsSync(path.join(MODELS_DIR, m.file)));
+
+// Setup can be skipped or closed mid-download: fetch whatever is missing before transcribing.
+export async function ensureModels() {
+  if (!missingModels().length) return;
+  downloadModels();
+  await downloading;
+  const left = missingModels();
+  if (left.length) throw new Error(`Could not download ${left.map((m) => m.label).join(', ')}. Check the internet connection, then Try again.`);
 }
 
 const fileSize = (f) => (fs.existsSync(f) ? fs.statSync(f).size : 0);

@@ -9,6 +9,7 @@ import { RECORDINGS_DIR } from './config.js';
 import { summarize } from './ai.js';
 import { bus } from './bus.js';
 import { job } from './jobs.js';
+import { ensureModels } from './setup.js';
 
 export const getMeeting = (id) => parseMeeting(db.prepare('SELECT * FROM meetings WHERE id = ?').get(id));
 
@@ -74,6 +75,8 @@ async function processMeeting(id, set) {
   const progress = (p, label) => { updateMeeting(id, { progress: { p, label } }); set(`${Math.round(p * 100)}%`); };
   try {
     updateMeeting(id, { status: 'processing', error: null });
+    updateMeeting(id, { progress: { p: 0.01, label: 'Downloading speech models' } });
+    await ensureModels();
     const voice = db.prepare("SELECT value FROM settings WHERE key = 'voice:me'").get();
     const { transcript, embeddings, duration, myVoice } = await processInChild(m.audio_dir, { ...settings, languages: meetingLanguages(m, settings), myVoice: voice && JSON.parse(voice.value) }, progress);
     if (getMeeting(id)?.audio_dir !== m.audio_dir) return;  // merged into another recording or deleted meanwhile: a newer run owns it
