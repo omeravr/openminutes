@@ -1,4 +1,4 @@
-// om-audio: native helper for OpenMinutes.
+// om-audio: native helper for Minuty.
 //   om-audio record <outDir>      mic.wav + system.wav until SIGINT/SIGTERM; SIGUSR1 toggles pause
 //   om-audio watch                JSON lines: which processes use the mic (meeting detection)
 //   om-audio calendar <days>      JSON: EventKit events (all accounts in Calendar.app)
@@ -198,7 +198,7 @@ final class Recorder {
         // Tap-only aggregate, clocked by the tap. Adding the output device as a sub-device made Bluetooth
         // outputs (AirPods) deliver 60 ms of audio then 60 ms of silence, which wrecked transcription.
         let agg: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "OpenMinutes Tap",
+            kAudioAggregateDeviceNameKey: "Minuty Tap",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,

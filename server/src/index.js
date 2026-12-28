@@ -7,7 +7,7 @@ import { db, now, uid, getSettings, setSettings, blocksToText, index, unindex, p
 import { bus } from './bus.js';
 import { liveLines } from './live.js';
 import { listBackups, backupNow, chooseFolder, restore, startBackups } from './backup.js';
-import { setupStatus, downloadModels, installEngine, installClaude, installLocalAI, loginClaude, requestPermission, connectAgents } from './setup.js';
+import { setupStatus, downloadModels, installEngine, installClaude, installLocalAI, loginClaude, requestPermission, connectAgents, refreshAgents } from './setup.js';
 import { getMeeting, updateMeeting, runProcessing, summarizeMeeting, renameSpeaker, createMeeting, mergeMeetings, indexMeeting } from './meetings.js';
 import { startRecording, stopRecording, togglePause, status, startWatcher, shutdown } from './recorder.js';
 import { syncCalendar, listEvents, parseEvent, eventKit } from './calendar.js';
@@ -331,8 +331,8 @@ const server = http.createServer(async (req, res) => {
 // resume work cut off by a quit or crash (an interrupted child marks its meeting failed with 'processing stopped')
 for (const m of db.prepare("SELECT id FROM meetings WHERE status IN ('recording', 'processing') OR (status = 'failed' AND error LIKE 'processing stopped%')").all()) runProcessing(m.id);
 
-server.listen(PORT, '127.0.0.1', () => console.log(`OpenMinutes on http://localhost:${PORT}`));
-if (!process.env.OM_NO_WATCH) startBackups();
+server.listen(PORT, '127.0.0.1', () => console.log(`Minuty on http://localhost:${PORT}`));
+if (!process.env.OM_NO_WATCH) { startBackups(); refreshAgents().catch(() => {}); }
 // OM_NO_WATCH (tests): no mic watcher and no background calendar sync
 if (!process.env.OM_NO_WATCH) {
   startWatcher();

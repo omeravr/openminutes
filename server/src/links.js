@@ -277,7 +277,7 @@ export function blocksToMd(blocks, linkName = () => null) {
 
 export function exportMarkdown(dir) {
   if (!dir || !fs.existsSync(dir)) return [400, { error: 'Folder not found' }];
-  const root = path.join(dir, 'OpenMinutes');
+  const root = path.join(dir, 'Minuty');
   const FOLDERS = ['Pages', 'Journal', 'Meetings', 'People'];
   // one-way: replace the .md files this export wrote last time, leave anything else (e.g. .obsidian) alone
   for (const f of FOLDERS) {

@@ -29,5 +29,8 @@ jobs:
       - name: Publish release
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          mv dist/OpenMinutes.dmg "dist/OpenMinutes-${TAG}.dmg"
-          gh release create "$TAG" "dist/OpenMinutes-${TAG}.dmg" --title "OpenMinutes ${TAG}" --generate-notes --target "$GITHUB_SHA"
+          mv dist/Minuty.dmg "dist/Minuty-${TAG}.dmg"
+          # apps from before the rename download OpenMinutes-<tag>.dmg and look for OpenMinutes.app inside
+          mkdir -p dist/compat && ditto dist/Minuty.app dist/compat/OpenMinutes.app && ln -s /Applications dist/compat/Applications
+          hdiutil create -quiet -volname Minuty -srcfolder dist/compat -ov -format UDZO "dist/OpenMinutes-${TAG}.dmg"
+          gh release create "$TAG" "dist/Minuty-${TAG}.dmg" "dist/OpenMinutes-${TAG}.dmg" --title "Minuty ${TAG}" --generate-notes --target "$GITHUB_SHA"

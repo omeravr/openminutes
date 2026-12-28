@@ -158,7 +158,7 @@ export default function Sidebar({ view, id, tab, onSearch, onAsk }: { view: stri
   );
   return (
     <aside className="sidebar">
-      <div className="ws"><div className="ws-logo">O</div>OpenMinutes</div>
+      <div className="ws"><div className="ws-logo">O</div>Minuty</div>
       <RecordControl compact />
       <div className="nav" {...press(onSearch)}><Search size={17} />Search<span className="count kbd">⌘K</span></div>
       <div className="nav" {...press(onAsk)}><Sparkles size={17} />Ask AI<span className="count kbd">⌘J</span></div>

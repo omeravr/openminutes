@@ -1,4 +1,4 @@
-# OpenMinutes
+# Minuty
 
 Local-first meeting notes, tasks and pages for macOS. A workspace with an AI meeting recorder that runs on your Mac.
 
@@ -15,7 +15,7 @@ Local-first meeting notes, tasks and pages for macOS. A workspace with an AI mee
 Audio, transcripts and data never leave the machine. With AI set to Local, nothing does.
 
 ```
- Zoom/Teams/Slack/Meet         OpenMinutes.app (menu bar + window)
+ Zoom/Teams/Slack/Meet         Minuty.app (menu bar + window)
         |                                  |
    mic + system audio            Node server :4321  <---- MCP (Claude Code, Codex)
         v                                  |
@@ -35,7 +35,7 @@ Audio, transcripts and data never leave the machine. With AI set to Local, nothi
 
 Apple Silicon Mac, macOS 14.4+.
 
-1. Download `OpenMinutes-vX.Y.Z.dmg` from the [latest release](https://github.com/omeravr/openminutes/releases/latest), open it and drag OpenMinutes to Applications.
+1. Download `Minuty-vX.Y.Z.dmg` from the [latest release](https://github.com/omeravr/openminutes/releases/latest), open it and drag Minuty to Applications.
 2. Open it. The first time, macOS may block it: System Settings > Privacy & Security > "Open Anyway".
 3. Follow the setup: speech models download (~6GB), allow microphone, system audio and calendar, connect your Google or Outlook calendar (macOS Internet Accounts), pick AI (Claude or local with Ollama), connect Claude Code / Codex, choose a backup folder.
 
@@ -46,14 +46,14 @@ Everything (Node, whisper.cpp, server, UI) is inside the app. Moving to a new Ma
 ### From source
 
 ```bash
-./setup.sh      # dev install: Homebrew deps, builds ~/Applications/OpenMinutes.app from this checkout
+./setup.sh      # dev install: Homebrew deps, builds ~/Applications/Minuty.app from this checkout
 ./build.sh      # rebuild after changes (--skip-web for native/server only)
-./release.sh    # self-contained dist/OpenMinutes.app + dist/OpenMinutes.dmg
+./release.sh    # self-contained dist/Minuty.app + dist/Minuty.dmg
 ```
 
 ## Use
 
-- Join a call. OpenMinutes asks "Record?". Or click the menu bar waveform, or Record in the sidebar. Menu bar has "Open at Login".
+- Join a call. Minuty asks "Record?". Or click the menu bar waveform, or Record in the sidebar. Menu bar has "Open at Login".
 - When the call ends it stops, transcribes, summarises. Open the meeting to rename speakers and push action items to Tasks.
 - Drop any audio file on Meetings to transcribe it.
 - Settings: languages, Hebrew model, summary language, auto record (ask/always/never), calendar sources, your name, Jira URL.
@@ -64,7 +64,7 @@ The app must be running (API on `localhost:4321`).
 
 ```bash
 # Claude Code, app installed from the DMG
-claude mcp add -s user openminutes -- /Applications/OpenMinutes.app/Contents/Resources/bin/node /Applications/OpenMinutes.app/Contents/Resources/app/server/bin/openminutes-mcp.js
+claude mcp add -s user openminutes -- /Applications/Minuty.app/Contents/Resources/bin/node /Applications/Minuty.app/Contents/Resources/app/server/bin/openminutes-mcp.js
 
 # Claude Code, from a clone
 claude mcp add -s user openminutes -- node ~/projects/openminutes/server/bin/openminutes-mcp.js
@@ -80,12 +80,12 @@ Try: "what did we decide in yesterday's SphereOS sync?", "turn my last meeting's
 ## Layout
 
 ```
-native/   om-audio (Swift: Core Audio process tap, mic, call detection, EventKit) + OpenMinutes.app shell
+native/   om-audio (Swift: Core Audio process tap, mic, call detection, EventKit) + Minuty.app shell
 server/   Node 24+ (node:sqlite + FTS5): API, recorder, pipeline (VAD, diarization, whisper), AI, calendar, MCP
 web/      React + BlockNote UI
 ```
 
-Data: `~/Library/Application Support/OpenMinutes`. Models: `~/.cache/openminutes/models`. Log: `~/Library/Logs/OpenMinutes/server.log`.
+Data: `~/Library/Application Support/Minuty`. Models: `~/.cache/openminutes/models`. Log: `~/Library/Logs/Minuty/server.log`.
 
 ## License
 

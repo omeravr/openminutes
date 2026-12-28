@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 ROOT=$(pwd)
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
-[[ "$(uname -m)" == arm64 ]] || { echo "OpenMinutes needs an Apple Silicon Mac."; exit 1; }
+[[ "$(uname -m)" == arm64 ]] || { echo "Minuty needs an Apple Silicon Mac."; exit 1; }
 
 if ! xcode-select -p >/dev/null 2>&1; then
   say "Installing Apple's command line tools (a macOS window opens, click Install), then run ./setup.sh again"
@@ -30,19 +30,19 @@ if ! command -v claude >/dev/null && ! command -v ollama >/dev/null; then
   brew install ollama && brew services start ollama
 fi
 
-say "Building OpenMinutes"
+say "Building Minuty"
 ./build.sh
 
 MCP="$ROOT/server/bin/openminutes-mcp.js"
 if command -v claude >/dev/null; then
   claude mcp remove -s user openminutes >/dev/null 2>&1 || true
-  claude mcp add -s user openminutes -- "$(command -v node)" --use-system-ca "$MCP" && say "Added the OpenMinutes MCP to Claude Code"
+  claude mcp add -s user openminutes -- "$(command -v node)" --use-system-ca "$MCP" && say "Added the Minuty MCP to Claude Code"
 fi
 if command -v codex >/dev/null; then
   codex mcp remove openminutes >/dev/null 2>&1 || true
-  codex mcp add openminutes -- "$(command -v node)" --use-system-ca "$MCP" && say "Added the OpenMinutes MCP to Codex"
+  codex mcp add openminutes -- "$(command -v node)" --use-system-ca "$MCP" && say "Added the Minuty MCP to Codex"
 fi
 
-osascript -e 'tell application "System Events" to if not (exists login item "OpenMinutes") then make login item at end with properties {path:"'"$HOME"'/Applications/OpenMinutes.app", hidden:true}' >/dev/null 2>&1 || true
-open "$HOME/Applications/OpenMinutes.app"
-say "Done. OpenMinutes is open: follow the setup steps in its window."
+osascript -e 'tell application "System Events" to if not (exists login item "Minuty") then make login item at end with properties {path:"'"$HOME"'/Applications/Minuty.app", hidden:true}' >/dev/null 2>&1 || true
+open "$HOME/Applications/Minuty.app"
+say "Done. Minuty is open: follow the setup steps in its window."

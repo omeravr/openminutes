@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// MCP server for OpenMinutes: lets Claude Code, Codex, Cursor and other agents read and
+// MCP server for Minuty: lets Claude Code, Codex, Cursor and other agents read and
 // update your tasks, meetings, pages and calendar. Talks to the running app's local API.
 //   claude mcp add openminutes -- openminutes-mcp
 //   codex mcp add openminutes -- openminutes-mcp
@@ -14,7 +14,7 @@ async function call(path, method = 'GET', body) {
   try {
     r = await fetch(BASE + path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   } catch {
-    throw new Error('OpenMinutes is not running. Open OpenMinutes.app (or run `npm start` in server/).');
+    throw new Error('Minuty is not running. Open Minuty.app (or run `npm start` in server/).');
   }
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || r.statusText);

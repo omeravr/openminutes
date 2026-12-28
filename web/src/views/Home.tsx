@@ -33,7 +33,7 @@ function Peek({ it }: { it: Item }) {
       {!!people.length && <div className="small muted" dir="auto"><Users size={12} /> {people.slice(0, 8).map((a: any) => a.name || a.email).join(', ')}{people.length > 8 && ` +${people.length - 8}`}</div>}
       {!it.meeting && <>
         {e?.notes && <div className="small muted clamp2" dir="auto">{e.notes}</div>}
-        <div className="faint small">Not recorded. {Date.parse(it.end || it.start) > Date.now() ? 'Press Record when it starts, or OpenMinutes asks you when the call uses your mic.' : ''}</div>
+        <div className="faint small">Not recorded. {Date.parse(it.end || it.start) > Date.now() ? 'Press Record when it starts, or Minuty asks you when the call uses your mic.' : ''}</div>
       </>}
       {it.meeting && !m && <div className="faint small"><Loader2 size={12} className="spin" /> Loading...</div>}
       {m?.status === 'recording' && <div className="small"><span className="pulse" style={{ width: 7, height: 7 }} /> Recording now. The summary is written when you stop.</div>}

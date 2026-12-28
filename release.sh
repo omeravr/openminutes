@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds a self-contained OpenMinutes.app (node, whisper.cpp, server, UI inside) and dist/OpenMinutes.dmg.
+# Builds a self-contained Minuty.app (node, whisper.cpp, server, UI inside) and dist/Minuty.dmg.
 # Needs: Xcode command line tools, cmake (brew install cmake). Usage: ./release.sh
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -7,7 +7,7 @@ ROOT=$(pwd)
 NODE_V=v26.14.0
 WHISPER_V=v1.9.6
 WORK="$ROOT/dist/work"
-APP="$ROOT/dist/OpenMinutes.app"
+APP="$ROOT/dist/Minuty.app"
 mkdir -p "$WORK"
 
 # official node runtime, checksum verified
@@ -48,8 +48,8 @@ find "$R" -type f \( -name '*.node' -o -name '*.dylib' \) -exec codesign --force
 codesign --force --sign "$ID" "$R/bin/node" "$R/bin/whisper-server" "$APP/Contents/MacOS/om-audio"
 codesign --force --sign "$ID" "$APP"
 
-rm -f dist/OpenMinutes.dmg
+rm -f dist/Minuty.dmg
 STAGE="$WORK/dmg"; rm -rf "$STAGE"; mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/" && ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname OpenMinutes -srcfolder "$STAGE" -ov -format UDZO dist/OpenMinutes.dmg
-echo "Built dist/OpenMinutes.dmg ($(du -h dist/OpenMinutes.dmg | cut -f1))"
+hdiutil create -quiet -volname Minuty -srcfolder "$STAGE" -ov -format UDZO dist/Minuty.dmg
+echo "Built dist/Minuty.dmg ($(du -h dist/Minuty.dmg | cut -f1))"

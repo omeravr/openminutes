@@ -14,7 +14,7 @@ export function CalendarPicker({ hidden, set }: { hidden: string[]; set: (patch:
   if (!cals?.length) return null;
   return (
     <div className="setting">
-      <div><div>Calendars</div><div className="d">Untick calendars OpenMinutes should ignore.</div></div>
+      <div><div>Calendars</div><div className="d">Untick calendars Minuty should ignore.</div></div>
       <div>{cals.map((c) => (
         <label key={c} className="small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <input type="checkbox" checked={!hidden.includes(c)} onChange={(e) => set({ hiddenCalendars: e.target.checked ? hidden.filter((x) => x !== c) : [...hidden, c] })} />{c.replace('/', ' · ')}
@@ -57,7 +57,7 @@ function BackupSection({ dir, set }: { dir: string; set: (patch: any) => Promise
 
 type Update = { version: string; latest?: string; available: boolean; notes?: string; url?: string };
 export async function installUpdate() {
-  try { await api('/update/install', { method: 'POST' }); toast('Updating. OpenMinutes will reopen in a moment.'); } catch (e: any) { toast(e.message); }
+  try { await api('/update/install', { method: 'POST' }); toast('Updating. Minuty will reopen in a moment.'); } catch (e: any) { toast(e.message); }
 }
 
 function UpdateSection() {
@@ -92,7 +92,7 @@ function ExportSection() {
     <div className="setting">
       <div style={{ minWidth: 0 }}>
         <div>Export to Markdown folder</div>
-        <div className="d">Writes pages, journal, meetings (summary, action items, transcript) and people as .md files with [[wikilinks]] into an OpenMinutes folder you can open as an Obsidian vault. One way: each export replaces the .md files it wrote before.</div>
+        <div className="d">Writes pages, journal, meetings (summary, action items, transcript) and people as .md files with [[wikilinks]] into an Minuty folder you can open as an Obsidian vault. One way: each export replaces the .md files it wrote before.</div>
         {done && <div className="d inline-ok" style={{ padding: '4px 0 0' }} dir="ltr"><Check size={13} />Exported {done.files} files to {done.dir}</div>}
       </div>
       <button className="btn" disabled={busy} onClick={run}>{busy && <Loader2 size={13} className="spin" />}Export...</button>
@@ -187,7 +187,7 @@ export default function Settings() {
           <input className="input" style={{ width: 340 }} defaultValue={s.jiraUrl} placeholder="https://your-org.atlassian.net" onBlur={(e) => set({ jiraUrl: e.target.value.trim().replace(/\/$/, '') })} />
         </Row>
         <Row title="Agents (MCP)" desc="Let Claude Code, Codex or Cursor read and update your tasks, meetings and pages.">
-          <code className="small" style={{ background: 'var(--bg-gray)', padding: '4px 8px', borderRadius: 4, userSelect: 'all' }}>claude mcp add -s user openminutes -- /Applications/OpenMinutes.app/Contents/Resources/bin/node /Applications/OpenMinutes.app/Contents/Resources/app/server/bin/openminutes-mcp.js</code>
+          <code className="small" style={{ background: 'var(--bg-gray)', padding: '4px 8px', borderRadius: 4, userSelect: 'all' }}>claude mcp add -s user openminutes -- /Applications/Minuty.app/Contents/Resources/bin/node /Applications/Minuty.app/Contents/Resources/app/server/bin/openminutes-mcp.js</code>
         </Row>
       </div>
     </>

@@ -25,7 +25,7 @@ const which = (cmd) => {
   return hit ? Promise.resolve(hit) : new Promise((res) => execFile('/bin/zsh', ['-lc', `command -v ${cmd}`], (e, out) => res(e ? null : out.trim())));
 };
 
-// Register the OpenMinutes MCP server with Claude Code and Codex when they are installed.
+// Register the Minuty MCP server with Claude Code and Codex when they are installed.
 export async function connectAgents() {
   const mcp = path.join(ROOT, 'server/bin/openminutes-mcp.js');
   const out = {};
@@ -41,6 +41,16 @@ export async function connectAgents() {
   }
   return out;
 }
+// The app moved (OpenMinutes.app to Minuty.app): point an existing Claude/Codex MCP entry at the new path, once.
+export async function refreshAgents() {
+  if (!ROOT.includes('.app/') || getSettings().mcpRoot === ROOT) return;
+  const mcp = path.join(ROOT, 'server/bin/openminutes-mcp.js');
+  const claude = await which('claude');
+  const entry = claude && (await run(claude, ['mcp', 'get', 'openminutes'], 20_000));
+  if (entry && !entry.includes(mcp)) await connectAgents();
+  setSettings({ mcpRoot: ROOT });
+}
+
 const run = (cmd, args, timeout = 60_000) => new Promise((res) => execFile(cmd, args, { timeout }, (e, out) => res(e ? null : out)));
 
 const progress = {};  // model id -> { bytes, total, error, done }

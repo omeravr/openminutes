@@ -1,10 +1,14 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(here, '../..');
-export const DATA_DIR = process.env.OM_DATA || path.join(os.homedir(), 'Library/Application Support/OpenMinutes');
+export const DATA_DIR = process.env.OM_DATA || path.join(os.homedir(), 'Library/Application Support/Minuty');
+// renamed from OpenMinutes: move the old data folder once, before anything opens the database
+const OLD_DATA = path.join(os.homedir(), 'Library/Application Support/OpenMinutes');
+if (!process.env.OM_DATA && !fs.existsSync(DATA_DIR) && fs.existsSync(OLD_DATA)) fs.renameSync(OLD_DATA, DATA_DIR);
 export const MODELS_DIR = process.env.OM_MODELS || path.join(os.homedir(), '.cache/openminutes/models');
 export const RECORDINGS_DIR = path.join(DATA_DIR, 'recordings');
 export const DB_PATH = path.join(DATA_DIR, 'openminutes.db');
@@ -47,6 +51,7 @@ export const DEFAULT_SETTINGS = {
   languages: ['he', 'en', 'ru', 'uk'],        // allowed spoken languages; detection is restricted to these
   hebrewFast: false,             // false: ivrit large-v3 (accurate), true: ivrit turbo
   hebrewModel: true,              // route Hebrew speech to the ivrit.ai fine-tuned model
+  mcpRoot: '',                   // app path the MCP entry was last registered for
   vocabulary: '',                // comma-separated names and terms the transcriber and summary should spell right
   summaryLanguage: 'en',          // 'en' | 'he' | 'auto'
   aiModel: 'sonnet',

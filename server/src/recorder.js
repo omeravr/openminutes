@@ -9,7 +9,7 @@ import { createMeeting, updateMeeting, runProcessing, getMeeting, recentParts, m
 import { bus } from './bus.js';
 import { startLive, stopLive } from './live.js';
 
-const IGNORE = /whisp|wispr|dictat|handy|openminutes|claude/i;  // dictation apps and ourselves hold the mic without being a call
+const IGNORE = /whisp|wispr|dictat|handy|openminutes|minuty|claude/i;  // dictation apps and ourselves hold the mic without being a call
 const STOP_GRACE_MS = 30_000;   // call app must release the mic this long before auto-stop
 const MAX_MS = 4 * 3600_000;
 
@@ -103,14 +103,14 @@ export function stopRecording() {
 }
 
 function notify(title, text) {
-  execFile('osascript', ['-e', `display notification ${JSON.stringify(text)} with title ${JSON.stringify(`OpenMinutes: ${title}`)}`]);
+  execFile('osascript', ['-e', `display notification ${JSON.stringify(text)} with title ${JSON.stringify(`Minuty: ${title}`)}`]);
 }
 
 function promptRecord(app) {
   const ev = currentEvent();
   const msg = `${app} is using your microphone${ev ? ` (${ev.title})` : ''}. Record and transcribe this meeting?`;
   if (state.recording) return;
-  state.dialog = execFile('osascript', ['-e', `display dialog ${JSON.stringify(msg)} with title "OpenMinutes" buttons {"Not now", "Record"} default button "Record" giving up after 45`],
+  state.dialog = execFile('osascript', ['-e', `display dialog ${JSON.stringify(msg)} with title "Minuty" buttons {"Not now", "Record"} default button "Record" giving up after 45`],
     (err, out) => { if (!err && out.includes('Record') && !state.recording) startRecording({ source: 'detected', app }); });
 }
 

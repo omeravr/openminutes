@@ -9,7 +9,12 @@ import { driveStatus, uploadBackup } from './gdrive.js';
 
 const KEEP = 7;
 const DAY = 24 * 3600e3;
-const folder = (dir) => path.join(dir, 'OpenMinutes Backups');
+// renamed from OpenMinutes: move an existing backup folder over the first time it is used
+const folder = (dir) => {
+  const now = path.join(dir, 'Minuty Backups'), old = path.join(dir, 'OpenMinutes Backups');
+  if (!fs.existsSync(now) && fs.existsSync(old)) try { fs.renameSync(old, now); } catch { return old; }
+  return now;
+};
 export const PENDING_RESTORE = path.join(DATA_DIR, 'restore-pending.db');
 
 export function listBackups(dir = getSettings().backupDir) {
@@ -31,7 +36,7 @@ export function backupNow() {
 }
 
 // Native folder picker (the server runs on the user's Mac, so this dialog shows on their screen).
-export function chooseFolder(prompt = 'Choose where OpenMinutes keeps its backups') {
+export function chooseFolder(prompt = 'Choose where Minuty keeps its backups') {
   return new Promise((res) => execFile('osascript', ['-e', `POSIX path of (choose folder with prompt "${prompt}")`],
     (e, out) => res(e ? null : out.trim().replace(/\/$/, ''))));
 }
@@ -39,7 +44,7 @@ export function chooseFolder(prompt = 'Choose where OpenMinutes keeps its backup
 // Restore replaces the database: stage the file, then exit so the app restarts the server, which swaps it in.
 // backupDir: the folder to keep backing up to afterwards ('' keeps the restored database's own setting)
 export function restore(file, backupDir = path.dirname(path.dirname(file))) {
-  if (!/^openminutes-.*\.db$/.test(path.basename(file)) || !fs.existsSync(file)) throw new Error('Not an OpenMinutes backup');
+  if (!/^openminutes-.*\.db$/.test(path.basename(file)) || !fs.existsSync(file)) throw new Error('Not a Minuty backup');
   fs.writeFileSync(`${PENDING_RESTORE}.json`, JSON.stringify({ backupDir }));
   fs.copyFileSync(file, PENDING_RESTORE);
   setTimeout(() => process.exit(0), 300);

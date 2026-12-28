@@ -41,7 +41,7 @@ export function AccessibilityRow() {
       <div className="grow">
         <div className="t">Know who's on the call</div>
         <div className="d">{asked && state !== 'granted'
-          ? <>In System Settings &gt; Privacy &amp; Security &gt; Accessibility, turn on OpenMinutes (or add it with +). This updates by itself. <LinkBtn url={LINKS.accessibility}>Open Accessibility settings</LinkBtn></>
+          ? <>In System Settings &gt; Privacy &amp; Security &gt; Accessibility, turn on Minuty (or add it with +). This updates by itself. <LinkBtn url={LINKS.accessibility}>Open Accessibility settings</LinkBtn></>
           : 'Reads names from the Zoom, Teams or Slack call window so speakers get real names. Optional.'}</div>
       </div>
       {state === 'granted'
@@ -163,13 +163,13 @@ export function ConnectCalendar() {
       <div className="setup-ico"><Calendar size={16} /></div>
       <div className="grow">
         <div className="t">Connect Google or Outlook calendar</div>
-        <div className="d">Add your Google, Outlook or Exchange account in macOS Internet Accounts, turn on Calendars, and OpenMinutes picks it up automatically.</div>
+        <div className="d">Add your Google, Outlook or Exchange account in macOS Internet Accounts, turn on Calendars, and Minuty picks it up automatically.</div>
         <div className="row wrap" style={{ gap: 6, marginTop: 10 }}>
           {perm && perm !== 'granted' && <button className="btn sm primary" disabled={!!busy} onClick={() => run('perm', async () => { await api('/setup/permission/calendar', { method: 'POST' }); await loadPerm(); })}>{busy === 'perm' && <Loader2 size={13} className="spin" />}Allow calendar access</button>}
           <button className={`btn sm ${perm === 'granted' ? 'primary' : ''}`} disabled={!!busy} onClick={() => run('open', () => api('/setup/open-accounts', { method: 'POST' }))}>Open Internet Accounts</button>
           <button className="btn sm ghost" disabled={!!busy} onClick={check}>{busy === 'check' && <Loader2 size={13} className="spin" />}I've added it</button>
         </div>
-        {perm === 'denied' && <div className="d" style={{ marginTop: 8 }}>Calendar access is turned off. Turn on OpenMinutes in System Settings &gt; Privacy &amp; Security &gt; Calendars. <LinkBtn url={LINKS.calendar}>Open Calendar settings</LinkBtn></div>}
+        {perm === 'denied' && <div className="d" style={{ marginTop: 8 }}>Calendar access is turned off. Turn on Minuty in System Settings &gt; Privacy &amp; Security &gt; Calendars. <LinkBtn url={LINKS.calendar}>Open Calendar settings</LinkBtn></div>}
         {busy === 'check' && <div className="d" style={{ marginTop: 8 }}>Checking your calendars...</div>}
         {msg && <div className="d" style={{ marginTop: 8 }}>{msg}</div>}
       </div>
@@ -239,13 +239,13 @@ function CalendarStep({ st, s, save, reload }: { st: Status; s: any; save: (patc
       {pick === 'google' && linkSteps([
         ['1. Open Google Calendar settings and click your calendar on the left', LINKS.googleCalendar],
         ['2. Scroll to "Secret address in iCal format" and copy it'],
-        ['3. Done. OpenMinutes picks it up when you copy it (or paste it below)'],
+        ['3. Done. Minuty picks it up when you copy it (or paste it below)'],
       ], 'https://calendar.google.com/calendar/ical/.../basic.ics')}
       {pick === 'outlook' && <>
         {linkSteps([
           ['1. Open the Outlook publish page and sign in with your work account', LINKS.outlookPublish],
           ['2. Under "Publish a calendar" pick Calendar and "Can view all details", then Publish'],
-          ['3. Copy the ICS link. OpenMinutes picks it up by itself'],
+          ['3. Copy the ICS link. Minuty picks it up by itself'],
         ], 'https://outlook.office365.com/owa/calendar/.../calendar.ics')}
         <p className="faint small" style={{ margin: '12px 0 8px' }}>No Publish option? Your company blocks it. Connect through Claude instead:</p>
         <WorkOutlook st={st} reload={reload} on={!!s.outlookViaClaude} save={async (patch) => { await save(patch); upcoming().catch(() => {}); }} />
@@ -270,7 +270,7 @@ export function RestoreButton({ file, id, primary }: { file?: string; id?: strin
       await (id ? api('/gdrive/restore', { body: { id } }) : api('/backup/restore', { body: { file } }));
       await wait(1000);
       for (let i = 0; ; i++) {
-        try { await api('/status'); break; } catch { if (i > 120) throw new Error('OpenMinutes did not come back. Quit and reopen it.'); await wait(500); }
+        try { await api('/status'); break; } catch { if (i > 120) throw new Error('Minuty did not come back. Quit and reopen it.'); await wait(500); }
       }
       location.reload();
     } catch (e: any) { setErr(e.message); setBusy(false); setArm(false); }
@@ -278,7 +278,7 @@ export function RestoreButton({ file, id, primary }: { file?: string; id?: strin
   return (
     <div className="row wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
       {busy ? <span className="row small muted" style={{ gap: 6 }}><Loader2 size={13} className="spin" />Restoring...</span>
-        : arm ? <><span className="small muted">Replace everything in OpenMinutes with this backup?</span><button className="btn sm danger-solid" onClick={restore}>Restore</button><button className="btn sm ghost" onClick={() => setArm(false)}>Cancel</button></>
+        : arm ? <><span className="small muted">Replace everything in Minuty with this backup?</span><button className="btn sm danger-solid" onClick={restore}>Restore</button><button className="btn sm ghost" onClick={() => setArm(false)}>Cancel</button></>
         : <button className={`btn sm${primary ? ' primary' : ''}`} onClick={() => setArm(true)}>Restore</button>}
       {err && <div className="setup-err" style={{ flexBasis: '100%', textAlign: 'right' }}>{err}</div>}
     </div>
@@ -303,7 +303,7 @@ export function DriveRow({ restore }: { restore?: boolean }) {
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="t">{d.connected ? `Google Drive: ${d.email}` : 'Google Drive'}</div>
         <div className="d">{!d.connected ? (restore ? 'Sign in to restore from your Drive backup.' : 'Daily backup to your Google Drive. One click to sign in.')
-          : restore ? (latest ? `Backup from ${fmtDate(latest.at)}, ${fmtTime(latest.at)}` : 'No OpenMinutes backups in this Drive yet.')
+          : restore ? (latest ? `Backup from ${fmtDate(latest.at)}, ${fmtTime(latest.at)}` : 'No Minuty backups in this Drive yet.')
           : `Last upload: ${d.lastUploadAt ? `${fmtDate(d.lastUploadAt)}, ${fmtTime(d.lastUploadAt)}` : 'not yet'}`}</div>
         {err && <div className="setup-err">{err}</div>}
       </div>
@@ -411,7 +411,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
   const perm = (kind: 'mic' | 'calendar' | 'system', state: Perm, icon: ReactNode, title: string, desc: string) => (
     <div className="setup-row" key={kind}>
       <div className="setup-ico">{icon}</div>
-      <div className="grow"><div className="t">{title}</div><div className="d">{state === 'denied' ? 'Turned off in System Settings. Turn on OpenMinutes there.' : desc}</div></div>
+      <div className="grow"><div className="t">{title}</div><div className="d">{state === 'denied' ? 'Turned off in System Settings. Turn on Minuty there.' : desc}</div></div>
       {state === 'granted'
         ? <span className="setup-ok"><Check size={14} strokeWidth={3} /></span>
         : state === 'denied' ? <LinkBtn url={LINKS[kind]}>Open settings</LinkBtn>
@@ -423,7 +423,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
     switch (step) {
       case 'welcome': return (<>
         <div className="setup-hero"><Hand size={26} /></div>
-        <h1>Welcome to OpenMinutes</h1>
+        <h1>Welcome to Minuty</h1>
         <p className="sub">Record your meetings, get transcripts and notes. Everything runs on this Mac.</p>
         <label className="setup-field">What should we call you?
           <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && next()} />
@@ -437,7 +437,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
               <div className="grow"><div className="t">Backup from {fmtDate(found.backups[0].at)}, {fmtTime(found.backups[0].at)}</div><div className="d ellipsis" dir="ltr">{found.dir}</div></div>
               <RestoreButton file={found.backups[0].file} primary />
             </div>
-          ) : <p className="small muted" style={{ marginTop: 14 }}>No OpenMinutes backups in {found.dir}. <button className="btn ghost sm" style={{ marginLeft: -8 }} disabled={!!busy} onClick={() => choose(false)}>Choose another folder</button></p>}
+          ) : <p className="small muted" style={{ marginTop: 14 }}>No Minuty backups in {found.dir}. <button className="btn ghost sm" style={{ marginLeft: -8 }} disabled={!!busy} onClick={() => choose(false)}>Choose another folder</button></p>}
       </>);
       case 'install': {
         const row = (done: boolean, label: string, size: string, work: ReactNode) => (
@@ -448,7 +448,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
         return (<>
           <div className="setup-hero"><Download size={26} /></div>
           <h1>Install</h1>
-          <p className="sub">Everything OpenMinutes needs, in one go. About {gb(totalSize)} plus the local AI. After that, recording and transcripts work offline.</p>
+          <p className="sub">Everything Minuty needs, in one go. About {gb(totalSize)} plus the local AI. After that, recording and transcripts work offline.</p>
           <div className="setup-list">
             {row(st.engine, 'Speech engine', '', !st.brew ? <span className="faint small">needs Homebrew, see below</span> : spin(engineLine))}
             {row(!!modelsOk, 'Speech and voice models', gb(totalSize), modelsBusy && spin(downloading ? `${Math.floor((gotSize / totalSize) * 100)}%` : 'Paused'))}
@@ -477,7 +477,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
         </div>
         <div className="setup-row" style={{ marginTop: 14 }}>
           <div className="setup-ico"><Phone size={16} /></div>
-          <div className="grow"><div className="t">When a Zoom, Teams, Meet or Slack call starts</div><div className="d">OpenMinutes notices the call and can record it for you.</div></div>
+          <div className="grow"><div className="t">When a Zoom, Teams, Meet or Slack call starts</div><div className="d">Minuty notices the call and can record it for you.</div></div>
           <select className="input" value={s.autoRecord} onChange={(e) => save({ autoRecord: e.target.value })}>
             <option value="ask">Ask me</option><option value="always">Record automatically</option><option value="off">Do nothing</option>
           </select>
@@ -537,7 +537,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
       case 'done': return (<>
         <div className="setup-hero"><PartyPopper size={26} /></div>
         <h1>You're all set{name.trim() ? `, ${name.trim()}` : ''}</h1>
-        <p className="sub">When a call starts, OpenMinutes offers to record it. You can change anything later in Settings.</p>
+        <p className="sub">When a call starts, Minuty offers to record it. You can change anything later in Settings.</p>
       </>);
     }
   })();
@@ -552,7 +552,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
         <div className="setup-foot">
           {i > 0 && <button className="btn ghost" onClick={() => go(STEPS[i - 1])}><ArrowLeft size={14} />Back</button>}
           <span className="spacer" />
-          {step === 'done' ? <button className="btn primary" onClick={finish}>Start using OpenMinutes</button>
+          {step === 'done' ? <button className="btn primary" onClick={finish}>Start using Minuty</button>
             : <button className={`btn ${satisfied[step] || !(step in satisfied) ? 'primary' : ''}`} onClick={next}>{satisfied[step] === false ? 'Skip for now' : step === 'welcome' ? 'Get started' : 'Next'}</button>}
         </div>
       </div>

@@ -1,4 +1,4 @@
-// OpenMinutes.app: owns the server process (so macOS permission prompts are attributed
+// Minuty.app: owns the server process (so macOS permission prompts are attributed
 // to this app), shows the UI in a native window and puts a record button in the menu bar.
 import AppKit
 import WebKit
@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         env["OM_AUDIO"] = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/om-audio").path
         env["PATH"] = "\(res.appendingPathComponent("bin").path):/opt/homebrew/bin:/usr/local/bin:\(env["HOME"] ?? "")/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         p.environment = env
-        let logDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenMinutes")
+        let logDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Minuty")
         try? FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
         let log = logDir.appendingPathComponent("server.log")
         // keep the log small: past 10 MB the current one becomes server.log.1 (one old copy)
@@ -80,11 +80,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         window.titlebarAppearsTransparent = true
         window.minSize = NSSize(width: 720, height: 480)
         window.titleVisibility = .hidden
-        window.title = "OpenMinutes"
+        window.title = "Minuty"
         window.contentView = web
         window.isReleasedWhenClosed = false
         window.center()
-        window.setFrameAutosaveName("OpenMinutesMain")
+        window.setFrameAutosaveName("MinutyMain")
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         loadWhenReady(attempt: 0)
@@ -95,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             DispatchQueue.main.async {
                 if data != nil { self?.web.load(URLRequest(url: base)) }
                 else if attempt < 60 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.loadWhenReady(attempt: attempt + 1) } }
-                else { self?.web.loadHTMLString("<h2 style='font-family:-apple-system;padding:40px'>OpenMinutes server did not start. See ~/Library/Logs/OpenMinutes/server.log</h2>", baseURL: nil) }
+                else { self?.web.loadHTMLString("<h2 style='font-family:-apple-system;padding:40px'>Minuty server did not start. See ~/Library/Logs/Minuty/server.log</h2>", baseURL: nil) }
             }
         }.resume()
     }
@@ -114,12 +114,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
 
     func buildMenuBar() {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        status.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "OpenMinutes")
+        status.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Minuty")
         let menu = NSMenu()
         recordItem = NSMenuItem(title: "Start recording", action: #selector(toggleRecord), keyEquivalent: "")
         menu.addItem(recordItem)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Open OpenMinutes", action: #selector(showWindow), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Open Minuty", action: #selector(showWindow), keyEquivalent: ""))
         let login = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin(_:)), keyEquivalent: "")
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         let main = NSMenu()
         let appItem = NSMenuItem(); main.addItem(appItem)
         let appMenu = NSMenu()
-        appMenu.addItem(NSMenuItem(title: "Quit OpenMinutes", action: #selector(quit), keyEquivalent: "q"))
+        appMenu.addItem(NSMenuItem(title: "Quit Minuty", action: #selector(quit), keyEquivalent: "q"))
         appItem.submenu = appMenu
         let editItem = NSMenuItem(); main.addItem(editItem)
         let edit = NSMenu(title: "Edit")

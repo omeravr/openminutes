@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>app.openminutes.audio</string>
-  <key>CFBundleName</key><string>OpenMinutes</string>
-  <key>NSMicrophoneUsageDescription</key><string>OpenMinutes records your side of meetings to transcribe them.</string>
-  <key>NSAudioCaptureUsageDescription</key><string>OpenMinutes records the other participants in your meetings to transcribe them.</string>
-  <key>NSCalendarsFullAccessUsageDescription</key><string>OpenMinutes reads your calendar to name meetings and attendees.</string>
+  <key>CFBundleName</key><string>Minuty</string>
+  <key>NSMicrophoneUsageDescription</key><string>Minuty records your side of meetings to transcribe them.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Minuty records the other participants in your meetings to transcribe them.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Minuty reads your calendar to name meetings and attendees.</string>
 </dict>
 </plist>

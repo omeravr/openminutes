@@ -109,7 +109,7 @@ export default function Meetings({ id, tab }: { id?: string; tab?: string }) {
           {data && !data.length && (
             <div className="callout blue" style={{ margin: 12 }}>
               <Mic size={18} style={{ flexShrink: 0 }} />
-              <div>No meetings yet. When Zoom, Teams, Slack or a browser call starts using your mic, OpenMinutes asks if it should record. You can also press <b>Record</b> or use the menu bar icon.</div>
+              <div>No meetings yet. When Zoom, Teams, Slack or a browser call starts using your mic, Minuty asks if it should record. You can also press <b>Record</b> or use the menu bar icon.</div>
             </div>
           )}
         </div>

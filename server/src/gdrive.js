@@ -1,4 +1,4 @@
-// Google Drive backups: sign in once in the browser, then the daily snapshot is uploaded to an "OpenMinutes Backups"
+// Google Drive backups: sign in once in the browser, then the daily snapshot is uploaded to an "Minuty Backups"
 // folder in the user's Drive. Scope drive.file: the app only sees files it created itself.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,7 +12,7 @@ import { restore } from './backup.js';
 import { job } from './jobs.js';
 
 const KEEP = 14;
-const FOLDER = 'OpenMinutes Backups';
+const FOLDER = 'Minuty Backups';
 const TOKEN_FILE = path.join(DATA_DIR, 'google-token.json');  // outside the database, so it never lands in a backup
 const REDIRECT = `http://127.0.0.1:${PORT}/api/gdrive/callback`;
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -59,21 +59,21 @@ async function tokenRequest(params) {
   return j;
 }
 
-const page = (res, msg) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><title>OpenMinutes</title><body style="font:16px -apple-system;display:grid;place-items:center;height:90vh"><div>${msg}</div>`); };
+const page = (res, msg) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><title>Minuty</title><body style="font:16px -apple-system;display:grid;place-items:center;height:90vh"><div>${msg}</div>`); };
 
 export async function callback(url, res) {
   const code = url.searchParams.get('code');
-  if (!pending || url.searchParams.get('state') !== pending.state || !code) return page(res, 'Sign-in link expired. Click Connect in OpenMinutes again.');
+  if (!pending || url.searchParams.get('state') !== pending.state || !code) return page(res, 'Sign-in link expired. Click Connect in Minuty again.');
   try {
     const t = await tokenRequest({ code, grant_type: 'authorization_code', redirect_uri: REDIRECT, code_verifier: pending.verifier });
-    if (!t.scope?.includes('drive.file')) return page(res, 'Google Drive access was not allowed. Click Connect in OpenMinutes again and tick the Google Drive box.');
+    if (!t.scope?.includes('drive.file')) return page(res, 'Google Drive access was not allowed. Click Connect in Minuty again and tick the Google Drive box.');
     access = { token: t.access_token, exp: Date.now() + (t.expires_in - 60) * 1000 };
     const me = await fetch(`${DRIVE}/about?fields=user(emailAddress)`, { headers: { authorization: `Bearer ${t.access_token}` } }).then((r) => r.json()).catch(() => ({}));
     const email = me.user?.emailAddress || '';
     writeToken({ refresh_token: t.refresh_token, email });
     pending = null;
     bus.emit('setup', { drive: true });
-    page(res, `Google Drive connected (${email}). You can close this tab and go back to OpenMinutes.`);
+    page(res, `Google Drive connected (${email}). You can close this tab and go back to Minuty.`);
     uploadBackup().catch((e) => console.error('drive backup failed:', e.message));
   } catch (e) {
     page(res, `Could not connect Google Drive: ${e.message}`);
@@ -108,6 +108,13 @@ async function folderId() {
   const q = encodeURIComponent(`name = '${FOLDER}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
   const found = (await (await drive(`/files?q=${q}&fields=files(id)`)).json()).files[0];
   if (found) return found.id;
+  // renamed from OpenMinutes: reuse and rename the old folder so earlier backups stay listed
+  const oq = encodeURIComponent(`name = 'OpenMinutes Backups' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
+  const old = (await (await drive(`/files?q=${oq}&fields=files(id)`)).json()).files[0];
+  if (old) {
+    await drive(`/files/${old.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: FOLDER }) });
+    return old.id;
+  }
   const r = await drive('/files?fields=id', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: FOLDER, mimeType: 'application/vnd.google-apps.folder' }) });
   return (await r.json()).id;
 }
