@@ -200,6 +200,17 @@ function CalendarStep({ st, s, save, reload }: { st: Status; s: any; save: (patc
     } catch (e: any) { setMsg(e.message); }
     setBusy(false);
   };
+  const linkSteps = (steps: [string, string?][], placeholder: string) => (
+    <div className="setup-row" style={{ display: 'block' }}>
+      <div className="setup-list">
+        {steps.map(([t, url]) => <div key={t} className="setup-mrow"><span className="grow">{t}</span>{url && <button className="btn sm primary" onClick={() => openLink(url)}>Open</button>}</div>)}
+      </div>
+      <input className="input" style={{ width: '100%', marginTop: 8 }} defaultValue={s.icsUrl} placeholder={placeholder}
+        onPaste={(e) => { const v = e.clipboardData.getData('text').trim(); setTimeout(() => saveLink(v)); }} onBlur={(e) => saveLink(e.target.value.trim())} />
+      {busy && <div className="d row" style={{ gap: 6, marginTop: 8 }}><Loader2 size={13} className="spin" />Reading your calendar...</div>}
+      {msg && <div className="d" style={{ color: 'var(--red)', marginTop: 8 }}>{msg}</div>}
+    </div>
+  );
   const card = (k: 'mac' | 'google' | 'outlook', icon: ReactNode, t: string, d: string) => (
     <button className={`setup-choice${pick === k ? ' on' : ''}`} onClick={() => setPick(k)}>
       <div className="setup-ico">{icon}</div><div className="grow"><div className="t">{t}</div><div className="d">{d}</div></div><span className="setup-radio" />
@@ -210,24 +221,23 @@ function CalendarStep({ st, s, save, reload }: { st: Status; s: any; save: (patc
     <div className="setup-list">
       {card('mac', <Calendar size={16} />, 'Apple Calendar on this Mac', 'iCloud, or an account already in the Calendar app.')}
       {card('google', <Cloud size={16} />, 'Google Calendar', 'Paste one link from Google. Two minutes.')}
-      {card('outlook', <Users size={16} />, 'Work Outlook (Microsoft 365)', 'Through Claude, works even when your company blocks other apps.')}
+      {card('outlook', <Users size={16} />, 'Work Outlook (Microsoft 365)', 'Paste a link from Outlook, or connect through Claude.')}
     </div>
     <div style={{ marginTop: 12 }}>
       {pick === 'mac' && <ConnectCalendar />}
-      {pick === 'google' && <div className="setup-row" style={{ display: 'block' }}>
-        <div className="setup-list">
-          <div className="setup-mrow"><span className="grow">1. Open Google Calendar settings and click your calendar on the left</span><LinkBtn url={LINKS.googleCalendar}>Open</LinkBtn></div>
-          <div className="setup-mrow"><span className="grow">2. Scroll to "Secret address in iCal format" and copy it</span></div>
-          <div className="setup-mrow"><span className="grow">3. Paste it here</span></div>
-        </div>
-        <input className="input" style={{ width: '100%', marginTop: 8 }} defaultValue={s.icsUrl} placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
-          onPaste={(e) => { const v = e.clipboardData.getData('text').trim(); setTimeout(() => saveLink(v)); }} onBlur={(e) => saveLink(e.target.value.trim())} />
-        {busy && <div className="d row" style={{ gap: 6, marginTop: 8 }}><Loader2 size={13} className="spin" />Reading your calendar...</div>}
-        {msg && <div className="d" style={{ color: 'var(--red)', marginTop: 8 }}>{msg}</div>}
-      </div>}
+      {pick === 'google' && linkSteps([
+        ['1. Open Google Calendar settings and click your calendar on the left', LINKS.googleCalendar],
+        ['2. Scroll to "Secret address in iCal format" and copy it'],
+        ['3. Paste it here'],
+      ], 'https://calendar.google.com/calendar/ical/.../basic.ics')}
       {pick === 'outlook' && <>
+        {linkSteps([
+          ['1. Open the Outlook publish page and sign in with your work account', LINKS.outlookPublish],
+          ['2. Under "Publish a calendar" pick Calendar and "Can view all details", then Publish'],
+          ['3. Copy the ICS link and paste it here'],
+        ], 'https://outlook.office365.com/owa/calendar/.../calendar.ics')}
+        <p className="faint small" style={{ margin: '12px 0 8px' }}>No Publish option? Your company blocks it. Connect through Claude instead:</p>
         <WorkOutlook st={st} reload={reload} on={!!s.outlookViaClaude} save={async (patch) => { await save(patch); upcoming().catch(() => {}); }} />
-        <p className="faint small" style={{ marginTop: 8 }}>Or, if your company allows it, publish your calendar in Outlook web and paste the ICS link under Google Calendar above. <LinkBtn url={LINKS.outlookPublish}>Open Outlook publish page</LinkBtn></p>
       </>}
     </div>
     <CalendarPicker hidden={s.hiddenCalendars || []} set={save} />
