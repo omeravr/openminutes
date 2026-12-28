@@ -64,7 +64,10 @@ start/end as ISO 8601 with offset. notes = first 300 chars of the body. join_url
     execFile('claude', ['-p', prompt, '--model', 'haiku', '--output-format', 'json', '--max-turns', '12', '--no-session-persistence',
       '--disable-slash-commands', '--setting-sources', '', '--system-prompt', 'You fetch calendar data with the provided tool and output JSON only.',
       '--allowedTools', 'mcp__claude_ai_Microsoft_365__outlook_calendar_search'], { timeout: 300000, maxBuffer: 32 << 20 }, (err, out) => {
-      if (err) return reject(new Error(`Outlook via Claude: ${err.message.slice(0, 200)}`));
+      // claude's JSON result holds the real reason (spend limit, not signed in); err.message is mostly the echoed command
+      let why = '';
+      try { why = JSON.parse(out).result; } catch {}
+      if (err) return reject(new Error(`Outlook via Claude: ${why || err.message.slice(0, 200)}`));
       try {
         const r = JSON.parse(out).result;
         const arr = JSON.parse((r.match(/\[[\s\S]*\]/) || ['[]'])[0]);
