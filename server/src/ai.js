@@ -1,5 +1,5 @@
 // AI via Claude Code headless mode: no API keys, uses the local `claude` login.
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 
 export function claude(prompt, input = '', { model = 'sonnet', timeoutMs = 300000 } = {}) {
   return new Promise((resolve, reject) => {
@@ -25,6 +25,17 @@ export function claude(prompt, input = '', { model = 'sonnet', timeoutMs = 30000
 
 const OLLAMA = process.env.OM_OLLAMA || 'http://127.0.0.1:11434';
 
+async function startOllama() {
+  const bin = await new Promise((res) => execFile('/bin/zsh', ['-lc', 'command -v ollama'], (e, out) => res(e ? null : out.trim())));
+  if (!bin) return false;
+  spawn(bin, ['serve'], { detached: true, stdio: 'ignore' }).unref();
+  for (let i = 0; i < 20; i++) {
+    await new Promise((ok) => setTimeout(ok, 500));
+    if (await fetch(OLLAMA).then((x) => x.ok, () => false)) return true;
+  }
+  return false;
+}
+
 // Fully local alternative: any Ollama model, nothing leaves the Mac.
 export async function local(prompt, input = '', opts = {}) {
   const { model, json = false, timeoutMs = 600000 } = opts;
@@ -35,7 +46,12 @@ export async function local(prompt, input = '', opts = {}) {
       options: { num_ctx: 32768, temperature: 0.2 },
       messages: [{ role: 'system', content: prompt }, { role: 'user', content: input }],
     }),
-  }).catch((e) => { throw new Error(`Local AI (Ollama) not reachable: ${e.message}`); });
+  }).catch(async (e) => {
+    // Ollama installed but not running: start it once and retry
+    if (!opts.started && (await startOllama())) return local(prompt, input, { ...opts, started: true });
+    throw new Error(`Local AI (Ollama) not reachable: ${e.message}`);
+  });
+  if (!(r instanceof Response)) return r;
   // First use: download the model once, then retry.
   if (r.status === 404 && !opts.pulled) {
     const pull = await fetch(`${OLLAMA}/api/pull`, { method: 'POST', body: JSON.stringify({ model, stream: false }) });
@@ -52,7 +68,13 @@ const hasClaude = () => (claudeOk ??= new Promise((res) => spawn('/bin/zsh', ['-
 // settings.aiProvider: 'claude' | 'local' | 'auto' (Claude when installed, otherwise local)
 export async function ai(prompt, input, settings, opts = {}) {
   const useLocal = settings.aiProvider === 'local' || (settings.aiProvider !== 'claude' && !(await hasClaude()));
-  return useLocal ? local(prompt, input, { model: settings.localModel, ...opts }) : claude(prompt, input, { model: settings.aiModel });
+  if (useLocal) return local(prompt, input, { model: settings.localModel, ...opts });
+  try { return await claude(prompt, input, { model: settings.aiModel }); } catch (e) {
+    if (settings.aiProvider === 'claude') throw e;
+    // Auto: Claude down or out of credit, so fall back to the local model
+    console.log('Claude failed, using local AI:', String(e.message).slice(0, 150));
+    return local(prompt, input, { model: settings.localModel, ...opts }).catch((l) => { throw new Error(`${e.message} Local AI also failed: ${l.message}`); });
+  }
 }
 
 export function extractJson(text) {
