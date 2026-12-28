@@ -161,7 +161,7 @@ export default function Meeting({ id, tab: routeTab }: { id: string; tab?: strin
               <span className="faint small"> Tip: name the speakers in the transcript first for better owners.</span>
             </div>
           </div>
-        ) : <div className="empty">{m.status === 'recording' ? 'The summary is written after you stop recording.' : live ? 'The summary appears here when transcription finishes.' : m.transcript.length ? <>No summary yet. <button className="btn sm" disabled={!!busy} onClick={() => run('sum', () => api(`/meetings/${id}/resummarize`, { method: 'POST' }).then(setData))}><Sparkles size={13} />{busy === 'sum' ? 'Writing...' : 'Generate summary'}</button></> : 'No summary yet. It needs a transcript first.'}</div>)}
+        ) : <div className="empty">{m.status === 'recording' ? 'The summary is written after you stop recording.' : live ? 'The summary appears here when transcription finishes.' : m.transcript.length ? <>{m.error || 'No summary yet.'} <button className="btn sm" disabled={!!busy} onClick={() => run('sum', () => api(`/meetings/${id}/resummarize`, { method: 'POST' }).then(setData))}><Sparkles size={13} />{busy === 'sum' ? 'Writing...' : 'Generate summary'}</button></> : 'No summary yet. It needs a transcript first.'}</div>)}
 
         {tab === 'transcript' && m.status === 'recording' && <LiveBox meetingId={id} full paused={paused} />}
         {tab === 'transcript' && m.status !== 'recording' && <Transcript m={m} who={who} people={people || []} onRenamed={reload} jump={jump} />}

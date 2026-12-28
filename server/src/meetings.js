@@ -88,8 +88,9 @@ async function processMeeting(id, set) {
     if (myVoice) db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('voice:me', JSON.stringify(myVoice));
     indexMeeting(getMeeting(id));
     m = updateMeeting(id, { progress: { p: 0.95, label: 'Writing summary' }, ended_at: m.ended_at || new Date(Date.parse(m.started_at) + duration * 1000).toISOString() });
-    await summarizeMeeting(id);
-    updateMeeting(id, { status: 'ready', progress: null });
+    // the transcript is saved by now: a failed summary (AI down, spend limit) must not fail the meeting
+    const err = await summarizeMeeting(id).then(() => null, (e) => `Summary failed: ${e.message || e}`);
+    updateMeeting(id, { status: 'ready', progress: null, error: err });
   } catch (e) {
     updateMeeting(id, { status: 'failed', error: String(e.message || e), progress: null });
   }
