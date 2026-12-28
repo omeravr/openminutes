@@ -214,6 +214,11 @@ route('POST', '/api/ask', async (_p, b) => {
 
 route('GET', '/api/settings', () => getSettings());
 route('GET', '/api/jobs', () => listJobs());
+// setup watches for a copied calendar link; only an ICS-looking URL ever leaves the clipboard
+route('GET', '/api/clipboard/calendar-link', () => new Promise((ok) => execFile('pbpaste', (e, out) => {
+  const m = String(out || '').trim().match(/^(https:\/\/|webcal:\/\/)\S+(\.ics|\/ical\/\S+|calendar\.ics\S*)$/i);
+  ok({ url: m ? m[0].replace(/^webcal:/i, 'https:') : '' });
+})));
 route('POST', '/api/open', (_p, b) => {
   if (!/^(https:\/\/|x-apple\.systempreferences:)/.test(b?.url || '')) return [400, { error: 'only web pages and System Settings' }];
   execFile('open', [b.url]);

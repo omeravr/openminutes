@@ -183,6 +183,16 @@ function CalendarStep({ st, s, save, reload }: { st: Status; s: any; save: (patc
   const [count, setCount] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [watching, setWatching] = useState(false);
+  // after Open, watch the clipboard: the moment they copy the link in the browser, it connects by itself
+  useEffect(() => {
+    if (!watching) return;
+    const t = setInterval(async () => {
+      const { url } = await api<{ url: string }>('/clipboard/calendar-link').catch(() => ({ url: '' }));
+      if (url && url !== s.icsUrl) { setWatching(false); toast('Found your calendar link, connecting'); saveLink(url); }
+    }, 1500);
+    return () => clearInterval(t);
+  }, [watching]);
   const upcoming = async () => {
     const now = Date.now();
     const evs = await api<any[]>(`/calendar?from=${new Date(now).toISOString()}&to=${new Date(now + 14 * 86400e3).toISOString()}`);
@@ -203,8 +213,9 @@ function CalendarStep({ st, s, save, reload }: { st: Status; s: any; save: (patc
   const linkSteps = (steps: [string, string?][], placeholder: string) => (
     <div className="setup-row" style={{ display: 'block' }}>
       <div className="setup-list">
-        {steps.map(([t, url]) => <div key={t} className="setup-mrow"><span className="grow">{t}</span>{url && <button className="btn sm primary" onClick={() => openLink(url)}>Open</button>}</div>)}
+        {steps.map(([t, url]) => <div key={t} className="setup-mrow"><span className="grow">{t}</span>{url && <button className="btn sm primary" onClick={() => { openLink(url); setWatching(true); }}>Open</button>}</div>)}
       </div>
+      {watching && <div className="d row" style={{ gap: 6, marginTop: 8 }}><Loader2 size={13} className="spin" />Waiting for you to copy the link. It connects by itself.</div>}
       <input className="input" style={{ width: '100%', marginTop: 8 }} defaultValue={s.icsUrl} placeholder={placeholder}
         onPaste={(e) => { const v = e.clipboardData.getData('text').trim(); setTimeout(() => saveLink(v)); }} onBlur={(e) => saveLink(e.target.value.trim())} />
       {busy && <div className="d row" style={{ gap: 6, marginTop: 8 }}><Loader2 size={13} className="spin" />Reading your calendar...</div>}
@@ -228,13 +239,13 @@ function CalendarStep({ st, s, save, reload }: { st: Status; s: any; save: (patc
       {pick === 'google' && linkSteps([
         ['1. Open Google Calendar settings and click your calendar on the left', LINKS.googleCalendar],
         ['2. Scroll to "Secret address in iCal format" and copy it'],
-        ['3. Paste it here'],
+        ['3. Done. OpenMinutes picks it up when you copy it (or paste it below)'],
       ], 'https://calendar.google.com/calendar/ical/.../basic.ics')}
       {pick === 'outlook' && <>
         {linkSteps([
           ['1. Open the Outlook publish page and sign in with your work account', LINKS.outlookPublish],
           ['2. Under "Publish a calendar" pick Calendar and "Can view all details", then Publish'],
-          ['3. Copy the ICS link and paste it here'],
+          ['3. Copy the ICS link. OpenMinutes picks it up by itself'],
         ], 'https://outlook.office365.com/owa/calendar/.../calendar.ics')}
         <p className="faint small" style={{ margin: '12px 0 8px' }}>No Publish option? Your company blocks it. Connect through Claude instead:</p>
         <WorkOutlook st={st} reload={reload} on={!!s.outlookViaClaude} save={async (patch) => { await save(patch); upcoming().catch(() => {}); }} />
