@@ -123,6 +123,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         let login = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin(_:)), keyEquivalent: "")
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
+        let dock = NSMenuItem(title: "Show in Dock", action: #selector(toggleDock(_:)), keyEquivalent: "")
+        dock.state = UserDefaults.standard.bool(forKey: "menuBarOnly") ? .off : .on
+        menu.addItem(dock)
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: ""))
         status.menu = menu
     }
@@ -165,6 +168,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
         } catch { NSLog("login item: \(error)") }
         item.state = SMAppService.mainApp.status == .enabled ? .on : .off
+    }
+    // menu bar only: no Dock icon, the app lives in the status item (window still opens from it)
+    @objc func toggleDock(_ item: NSMenuItem) {
+        let hide = item.state == .on
+        UserDefaults.standard.set(hide, forKey: "menuBarOnly")
+        NSApp.setActivationPolicy(hide ? .accessory : .regular)
+        item.state = hide ? .off : .on
+        if window.isVisible { showWindow() }
     }
     @objc func toggleRecord() {
         var r = URLRequest(url: base.appendingPathComponent("api/record/toggle")); r.httpMethod = "POST"
@@ -249,5 +260,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(UserDefaults.standard.bool(forKey: "menuBarOnly") ? .accessory : .regular)
 app.run()
