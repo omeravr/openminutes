@@ -177,7 +177,7 @@ route('GET', '/api/calendar', (_p, _b, req) => {
   const byEvent = new Map(db.prepare('SELECT id, event_id, status FROM meetings WHERE event_id IS NOT NULL').all().map((m) => [m.event_id, m]));
   return evs.map((e) => ({ ...e, meeting: byEvent.get(e.id) || null }));
 });
-route('POST', '/api/calendar/sync', (_p, b) => syncCalendar(getSettings(), 21, { force: b?.force !== false }));  // force:false skips the slow Outlook-via-Claude refresh
+route('POST', '/api/calendar/sync', (_p, b) => syncCalendar(getSettings(), 21, { force: b?.force !== false }).then((r) => (console.log('calendar sync', r), r)));  // force:false skips the slow Outlook-via-Claude refresh
 route('GET', '/api/people', () => {
   const people = new Map();
   for (const e of db.prepare('SELECT attendees FROM events').all().map(parseEvent))
