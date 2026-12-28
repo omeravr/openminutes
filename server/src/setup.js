@@ -81,7 +81,7 @@ export function downloadModels() {
       catch (e) { progress[m.id] = { error: String(e.message || e) }; }
       bus.emit('setup', { model: m.id, ...progress[m.id] });
     }
-  }).finally(() => { downloading = null; });
+  }).finally(() => { downloading = null; installLocalAI(); });  // local AI last: biggest, and only a backup for summaries
   return { started: true };
 }
 
