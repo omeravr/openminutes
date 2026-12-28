@@ -7,7 +7,7 @@ import { db, now, uid, getSettings, setSettings, blocksToText, index, unindex, p
 import { bus } from './bus.js';
 import { liveLines } from './live.js';
 import { listBackups, backupNow, chooseFolder, restore, startBackups } from './backup.js';
-import { setupStatus, downloadModels, installEngine, installClaude, loginClaude, requestPermission, connectAgents } from './setup.js';
+import { setupStatus, downloadModels, installEngine, installClaude, installLocalAI, loginClaude, requestPermission, connectAgents } from './setup.js';
 import { getMeeting, updateMeeting, runProcessing, summarizeMeeting, renameSpeaker, createMeeting, mergeMeetings, indexMeeting } from './meetings.js';
 import { startRecording, stopRecording, togglePause, status, startWatcher, shutdown } from './recorder.js';
 import { syncCalendar, listEvents, parseEvent, eventKit } from './calendar.js';
@@ -224,6 +224,7 @@ route('GET', '/api/setup', () => setupStatus());
 route('POST', '/api/setup/models', () => downloadModels());
 route('POST', '/api/setup/engine', () => installEngine());
 route('POST', '/api/setup/claude/install', () => installClaude());
+route('POST', '/api/setup/local-ai/install', () => installLocalAI());
 route('POST', '/api/setup/claude/login', () => loginClaude());
 route('POST', '/api/setup/permission/:kind', (p) => requestPermission(p.kind));
 // Google / Outlook / Exchange calendars: add the account in macOS Internet Accounts, EventKit then reads it.

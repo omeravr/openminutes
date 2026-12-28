@@ -48,8 +48,10 @@ const progress = {};  // model id -> { bytes, total, error, done }
 export async function setupStatus() {
   const [engine, brew, claude, codex, perms, fullName, ollama] = await Promise.all([
     which('whisper-server'), which('brew'), which('claude'), which('codex'), run(OM_AUDIO, ['permissions']), run('/usr/bin/id', ['-F']),
-    fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false),
+    fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(1500) }).then((r) => (r.ok ? r.json() : null), () => null),
   ]);
+  const s0 = getSettings();
+  const localAI = !!ollama?.models?.some((m) => m.name === s0.localModel || m.name === `${s0.localModel}:latest`);
   let p = {};
   try { p = JSON.parse(perms || '{}'); } catch {}
   let claudeLoggedIn = false;
@@ -60,7 +62,7 @@ export async function setupStatus() {
   return {
     done: !!s.setupDone,
     name: s.myName || (fullName || os.userInfo().username).trim().split(/\s+/)[0],
-    engine: !!engine, brew: !!brew, claude: !!claude, claudeLoggedIn, claudeInstalling: !!installingClaude, codex: !!codex, ollama,
+    engine: !!engine, brew: !!brew, claude: !!claude, claudeLoggedIn, claudeInstalling: !!installingClaude, codex: !!codex, ollama: !!ollama, localAI, localAIInstalling: !!installingLocal,
     permissions: { accessibility: p.accessibility ? 'granted' : 'ask', microphone: state(p.microphone), calendar: state(p.calendar), systemAudio: p.systemAudio === 0 || (p.systemAudio == null || p.systemAudio === -1) && s.systemAudioOk ? 'granted' : p.systemAudio === 1 ? 'denied' : 'ask' },
     models: MODEL_SOURCES.map((m) => ({ id: m.id, label: m.label, size: m.size, present: fs.existsSync(path.join(MODELS_DIR, m.file)), ...progress[m.id] })),
   };
@@ -167,6 +169,48 @@ export function installClaude() {
   installingClaude.stdout.on('data', line);
   installingClaude.stderr.on('data', line);
   installingClaude.on('exit', (code) => { installingClaude = null; bus.emit('setup', { claude: code === 0 ? 'done' : 'failed' }); });
+  return { started: true };
+}
+
+// Local AI as a backup for summaries: Ollama.app into ~/Applications (no admin needed), then the model.
+let installingLocal = null;
+export function installLocalAI() {
+  installingLocal ||= job('local-ai', 'Installing local AI', async (set) => {
+    const OLLAMA = 'http://127.0.0.1:11434';
+    const up = () => fetch(OLLAMA).then((r) => r.ok, () => false);
+    if (!(await up())) {
+      const app = ['/Applications/Ollama.app', path.join(os.homedir(), 'Applications/Ollama.app')].find((a) => fs.existsSync(a));
+      if (!app) {
+        set('Downloading Ollama');
+        const zip = path.join(os.tmpdir(), 'Ollama-darwin.zip');
+        const r = await fetch('https://ollama.com/download/Ollama-darwin.zip');
+        if (!r.ok) throw new Error(`Ollama download failed: ${r.status}`);
+        await pipeline(r.body, fs.createWriteStream(zip));
+        fs.mkdirSync(path.join(os.homedir(), 'Applications'), { recursive: true });
+        await new Promise((ok, no) => execFile('ditto', ['-xk', zip, path.join(os.homedir(), 'Applications')], (e) => (e ? no(e) : ok())));
+        fs.rmSync(zip, { force: true });
+      }
+      set('Starting Ollama');
+      execFile('open', ['-g', '-a', app || path.join(os.homedir(), 'Applications/Ollama.app')]);
+      for (let i = 0; i < 60 && !(await up()); i++) await new Promise((ok) => setTimeout(ok, 1000));
+      if (!(await up())) throw new Error('Ollama did not start. Open it once from Applications.');
+    }
+    const model = getSettings().localModel;
+    const r = await fetch(`${OLLAMA}/api/pull`, { method: 'POST', body: JSON.stringify({ model, stream: true }) });
+    if (!r.ok) throw new Error(`Model download failed: ${r.status}`);
+    let buf = '', last = '';
+    for await (const chunk of r.body) {
+      buf += Buffer.from(chunk).toString();
+      for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
+        const j = JSON.parse(buf.slice(0, i) || '{}');
+        if (j.error) throw new Error(j.error);
+        const pct = j.total ? `${Math.round((100 * (j.completed || 0)) / j.total)}%` : '';
+        const d = `Downloading ${model} ${pct}`.trim();
+        if (d !== last) { last = d; set(d); bus.emit('setup', { localAI: 'installing', line: d }); }
+      }
+    }
+    bus.emit('setup', { localAI: 'done' });
+  }).catch((e) => { bus.emit('setup', { localAI: 'failed', line: String(e.message || e) }); }).finally(() => { installingLocal = null; });
   return { started: true };
 }
 

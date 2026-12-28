@@ -17,7 +17,7 @@ export const LINKS = {
 export const openLink = (url: string) => api('/open', { body: { url } }).catch((e) => toast(e.message));
 export const LinkBtn = ({ url, children }: { url: string; children: ReactNode }) => <button className="btn sm ghost" onClick={() => openLink(url)}>{children}</button>;
 type Model = { id: string; label: string; size: number; present: boolean; bytes?: number; total?: number; done?: boolean; error?: string };
-type Status = { done: boolean; name: string; engine: boolean; brew: boolean; claude: boolean; claudeLoggedIn?: boolean; claudeInstalling?: boolean; codex: boolean; ollama: boolean; permissions: { microphone: Perm; calendar: Perm; systemAudio: Perm; accessibility?: Perm }; models: Model[] };
+type Status = { done: boolean; name: string; engine: boolean; brew: boolean; claude: boolean; claudeLoggedIn?: boolean; claudeInstalling?: boolean; codex: boolean; ollama: boolean; localAI?: boolean; localAIInstalling?: boolean; permissions: { microphone: Perm; calendar: Perm; systemAudio: Perm; accessibility?: Perm }; models: Model[] };
 
 const STEPS = ['welcome', 'engine', 'models', 'permissions', 'calendar', 'ai', 'backup', 'done'] as const;
 type Step = (typeof STEPS)[number];
@@ -47,6 +47,36 @@ export function AccessibilityRow() {
       {state === 'granted'
         ? <span className="setup-ok"><Check size={14} strokeWidth={3} /></span>
         : <button className="btn sm" onClick={() => api('/setup/permission/accessibility', { method: 'POST' }).catch(() => {}).then(() => setAsked(true))}>Allow</button>}
+    </div>
+  );
+}
+
+// Backup AI on this Mac: summaries keep working when Claude is missing, signed out or out of credit
+export function LocalAIRow({ local }: { local: boolean }) {
+  const { data: st, reload } = useApi<Status>('/setup');
+  const [line, setLine] = useState('');
+  const [err, setErr] = useState('');
+  useEvent('setup', (d) => {
+    if (d.localAI === 'installing') setLine(d.line || '');
+    if (d.localAI === 'done') { setLine(''); reload(); }
+    if (d.localAI === 'failed') { setLine(''); setErr(d.line || 'Install failed'); reload(); }
+  });
+  if (!st) return null;
+  const busy = !!line || st.localAIInstalling;
+  return (
+    <div className="setup-row" style={{ marginTop: 10 }}>
+      <div className="setup-ico"><Lock size={16} /></div>
+      <div className="grow">
+        <div className="t">{local ? 'Local AI' : 'Backup AI on this Mac'}</div>
+        <div className="d">{st.localAI ? 'Installed and ready. Nothing leaves this Mac.'
+          : local ? 'Needs Ollama (free) and a model, about 5 to 18 GB. One click installs both.'
+          : 'Writes the summary when Claude is not available. Free, about 5 to 18 GB. Optional.'}</div>
+        {busy && <div className="d row" style={{ gap: 6, marginTop: 8 }}><Loader2 size={13} className="spin" />{line || 'Installing...'}</div>}
+        {err && !busy && <div className="d" style={{ color: 'var(--red)', marginTop: 8 }}>{err}</div>}
+      </div>
+      {st.localAI ? <span className="setup-ok"><Check size={14} strokeWidth={3} /></span>
+        : <button className="btn sm primary" disabled={busy} onClick={() => { setErr(''); api('/setup/local-ai/install', { method: 'POST' }).then(() => setLine('Starting...')).catch((e) => setErr(e.message)); }}>
+            <Download size={13} />{busy ? 'Installing' : 'Install'}</button>}
     </div>
   );
 }
@@ -383,7 +413,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
         const opts: [string, ReactNode, string, string, boolean][] = [
           ['auto', <Sparkles size={16} />, 'Auto', st.claude ? 'Uses Claude, since it is installed.' : 'Uses Local, since Claude is not installed.', true],
           ['claude', <Cloud size={16} />, 'Claude', st.claude ? 'Best notes. Runs through your Claude login.' : 'Needs Claude Code installed.', st.claude],
-          ['local', <Lock size={16} />, 'Local, private', 'Runs on this Mac with Ollama, nothing leaves it. The model downloads the first time you use it.', true],
+          ['local', <Lock size={16} />, 'Local, private', 'Runs on this Mac, nothing leaves it.', true],
         ];
         return (<>
           <div className="setup-hero"><Sparkles size={26} /></div>
@@ -397,15 +427,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
               </button>
             ))}
           </div>
-          {s.aiProvider === 'local' && !st.ollama && <div className="setup-row" style={{ marginTop: 10 }}>
-            <div className="grow">
-              <div className="t">Ollama is not installed or not running</div><div className="d">Local AI needs Ollama. After installing, open it once.</div>
-              <div className="row wrap" style={{ gap: 6, marginTop: 10 }}>
-                <button className="btn sm primary" onClick={() => openLink('https://ollama.com/download')}><Download size={13} />Install Ollama (free, runs AI on this Mac)</button>
-                <button className="btn sm ghost" onClick={() => load()}>Check again</button>
-              </div>
-            </div>
-          </div>}
+          {s.aiProvider !== 'claude' || !st.claude ? <LocalAIRow local={s.aiProvider === 'local'} /> : null}
           {(st.claude || st.codex) && <div className="setup-row" style={{ marginTop: 20, alignItems: 'flex-start' }}>
             <div className="setup-ico"><Terminal size={16} /></div>
             <div className="grow">

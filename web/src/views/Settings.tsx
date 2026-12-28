@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { api, useApi, useEvent, useFlash, navigate, fmtDate, fmtTime } from '../api';
 import { toast } from '../App';
-import { ConnectCalendar, AccessibilityRow, RestoreButton, DriveRow, BACKUP_COPY, WorkOutlookSettings, LinkBtn, LINKS, type Backup } from './Setup';
+import { ConnectCalendar, AccessibilityRow, RestoreButton, DriveRow, BACKUP_COPY, WorkOutlookSettings, LocalAIRow, LinkBtn, LINKS, type Backup } from './Setup';
 
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -154,6 +154,7 @@ export default function Settings() {
         <Row title="AI for summaries and Ask" desc="Local runs on this Mac via Ollama, nothing leaves it. Auto uses Claude when installed, otherwise local.">
           <select className="input" value={s.aiProvider} onChange={(e) => set({ aiProvider: e.target.value })}><option value="auto">Auto</option><option value="claude">Claude (cloud)</option><option value="local">Local (private)</option></select>
         </Row>
+        {s.aiProvider !== 'claude' && <LocalAIRow local={s.aiProvider === 'local'} />}
         {s.aiProvider !== 'claude' && <Row title="Local model" desc="Any Ollama model. Downloaded automatically on first use.">
           <input className="input" style={{ width: 340 }} defaultValue={s.localModel} onBlur={(e) => set({ localModel: e.target.value.trim() })} />
         </Row>}
