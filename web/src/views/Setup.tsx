@@ -19,7 +19,7 @@ export const LinkBtn = ({ url, children }: { url: string; children: ReactNode })
 type Model = { id: string; label: string; size: number; present: boolean; bytes?: number; total?: number; done?: boolean; error?: string };
 type Status = { done: boolean; name: string; engine: boolean; brew: boolean; claude: boolean; claudeLoggedIn?: boolean; claudeInstalling?: boolean; codex: boolean; ollama: boolean; localAI?: boolean; localAIInstalling?: boolean; permissions: { microphone: Perm; calendar: Perm; systemAudio: Perm; accessibility?: Perm }; models: Model[] };
 
-const STEPS = ['welcome', 'engine', 'models', 'permissions', 'calendar', 'ai', 'backup', 'done'] as const;
+const STEPS = ['welcome', 'install', 'permissions', 'calendar', 'ai', 'backup', 'done'] as const;
 type Step = (typeof STEPS)[number];
 const BREW = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"';
 const gb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`);
@@ -177,6 +177,63 @@ export function ConnectCalendar() {
   );
 }
 
+// One question: where does your calendar live? Then only that path's steps.
+function CalendarStep({ st, s, save, reload }: { st: Status; s: any; save: (patch: any) => Promise<any>; reload: () => void }) {
+  const [pick, setPick] = useState<'mac' | 'google' | 'outlook' | null>(s.outlookViaClaude ? 'outlook' : s.icsUrl ? 'google' : null);
+  const [count, setCount] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const upcoming = async () => {
+    const now = Date.now();
+    const evs = await api<any[]>(`/calendar?from=${new Date(now).toISOString()}&to=${new Date(now + 14 * 86400e3).toISOString()}`);
+    setCount(evs.length);
+  };
+  useEffect(() => { if (st.permissions.calendar === 'granted' || s.icsUrl || s.outlookViaClaude) upcoming().catch(() => {}); }, []);
+  const saveLink = async (url: string) => {
+    if (url === (s.icsUrl || '')) return;
+    await save({ icsUrl: url });
+    if (!url) return;
+    setBusy(true); setMsg('');
+    try {
+      const r = await api<any>('/calendar/sync', { method: 'POST', body: { force: false } });
+      if (r.errors?.length) setMsg(r.errors.join(' ')); else await upcoming();
+    } catch (e: any) { setMsg(e.message); }
+    setBusy(false);
+  };
+  const card = (k: 'mac' | 'google' | 'outlook', icon: ReactNode, t: string, d: string) => (
+    <button className={`setup-choice${pick === k ? ' on' : ''}`} onClick={() => setPick(k)}>
+      <div className="setup-ico">{icon}</div><div className="grow"><div className="t">{t}</div><div className="d">{d}</div></div><span className="setup-radio" />
+    </button>
+  );
+  return (<>
+    {!!count && <div className="inline-ok" style={{ padding: 0, marginBottom: 12 }}><Check size={14} />Connected: {count} meeting{count === 1 ? '' : 's'} in the next two weeks</div>}
+    <div className="setup-list">
+      {card('mac', <Calendar size={16} />, 'Apple Calendar on this Mac', 'iCloud, or an account already in the Calendar app.')}
+      {card('google', <Cloud size={16} />, 'Google Calendar', 'Paste one link from Google. Two minutes.')}
+      {card('outlook', <Users size={16} />, 'Work Outlook (Microsoft 365)', 'Through Claude, works even when your company blocks other apps.')}
+    </div>
+    <div style={{ marginTop: 12 }}>
+      {pick === 'mac' && <ConnectCalendar />}
+      {pick === 'google' && <div className="setup-row" style={{ display: 'block' }}>
+        <div className="setup-list">
+          <div className="setup-mrow"><span className="grow">1. Open Google Calendar settings and click your calendar on the left</span><LinkBtn url={LINKS.googleCalendar}>Open</LinkBtn></div>
+          <div className="setup-mrow"><span className="grow">2. Scroll to "Secret address in iCal format" and copy it</span></div>
+          <div className="setup-mrow"><span className="grow">3. Paste it here</span></div>
+        </div>
+        <input className="input" style={{ width: '100%', marginTop: 8 }} defaultValue={s.icsUrl} placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+          onPaste={(e) => { const v = e.clipboardData.getData('text').trim(); setTimeout(() => saveLink(v)); }} onBlur={(e) => saveLink(e.target.value.trim())} />
+        {busy && <div className="d row" style={{ gap: 6, marginTop: 8 }}><Loader2 size={13} className="spin" />Reading your calendar...</div>}
+        {msg && <div className="d" style={{ color: 'var(--red)', marginTop: 8 }}>{msg}</div>}
+      </div>}
+      {pick === 'outlook' && <>
+        <WorkOutlook st={st} reload={reload} on={!!s.outlookViaClaude} save={async (patch) => { await save(patch); upcoming().catch(() => {}); }} />
+        <p className="faint small" style={{ marginTop: 8 }}>Or, if your company allows it, publish your calendar in Outlook web and paste the ICS link under Google Calendar above. <LinkBtn url={LINKS.outlookPublish}>Open Outlook publish page</LinkBtn></p>
+      </>}
+    </div>
+    <CalendarPicker hidden={s.hiddenCalendars || []} set={save} />
+  </>);
+}
+
 export const BACKUP_COPY = 'Daily backup of your tasks, pages, meetings, transcripts and summaries (not audio), so you have it in the cloud and on your next Mac. Connect Google Drive, or pick any folder (iCloud Drive, OneDrive, Dropbox).';
 export type Backup = { file: string; name: string; size: number; at: string };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -251,6 +308,8 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
   const [engineLine, setEngineLine] = useState<string | null>(null);
+  const [claudeLine, setClaudeLine] = useState<string | null>(null);
+  const [aiLine, setAiLine] = useState('');
   const [asking, setAsking] = useState<string | null>(null);
   const [copied, setCopied] = useFlash();
   const [busy, setBusy] = useState('');
@@ -268,6 +327,10 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
     if (d.engine === 'installing') setEngineLine(d.line || '');
     if (d.engine === 'done') { setEngineLine(null); load(); }
     if (d.engine === 'failed') { setEngineLine(null); setErr('The install did not finish. Check your internet connection and try again.'); }
+    if (d.claude === 'installing') setClaudeLine(d.line || '');
+    if (d.claude === 'done' || d.claude === 'failed') { setClaudeLine(null); load(); }
+    if (d.localAI === 'installing') setAiLine(d.line || '');
+    if (d.localAI === 'done' || d.localAI === 'failed') { setAiLine(''); load(); if (d.localAI === 'failed') setErr(`Local AI: ${d.line || 'install failed'}`); }
   });
 
   if (!st || !s) return <div className="setup">{err && <div className="setup-err">{err}</div>}</div>;
@@ -278,9 +341,9 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
   const downloading = st.models.some((m) => !have(m) && m.bytes !== undefined && !m.error);
   const modelErr = st.models.find((m) => m.error)?.error;
   const started = st.models.some((m) => !m.present && (m.bytes !== undefined || m.done || m.error));
+  const modelsOk = st.models.every(have);
   const satisfied: Partial<Record<Step, boolean>> = {
-    engine: st.engine,
-    models: st.models.every(have),
+    install: st.engine && st.models.every(have),
     permissions: p.microphone === 'granted' && p.calendar === 'granted' && p.systemAudio === 'granted',
     backup: !!s.backupDir,
   };
@@ -313,6 +376,11 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
     if (r.cancelled) return;
     if (saveIt) setS((x: any) => ({ ...x, backupDir: r.dir })); else setFound(r);
   });
+  const installAll = async () => {
+    if (!st.engine && st.brew && engineLine === null) install();
+    download();
+    if (!st.claude && claudeLine === null) { setClaudeLine(''); api('/setup/claude/install', { method: 'POST' }).catch((e) => setErr(e.message)); }
+  };
   const download = async () => {
     setErr('');
     setSt({ ...st, models: st.models.map((m) => (have(m) ? m : { ...m, bytes: 0, error: undefined })) });
@@ -350,33 +418,32 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
             </div>
           ) : <p className="small muted" style={{ marginTop: 14 }}>No OpenMinutes backups in {found.dir}. <button className="btn ghost sm" style={{ marginLeft: -8 }} disabled={!!busy} onClick={() => choose(false)}>Choose another folder</button></p>}
       </>);
-      case 'engine': return (<>
-        <div className="setup-hero"><AudioLines size={26} /></div>
-        <h1>Speech engine</h1>
-        <p className="sub">OpenMinutes turns speech into text with whisper.cpp, installed through Homebrew.</p>
-        {st.engine ? <div className="setup-row"><div className="grow t">whisper.cpp is installed</div><span className="setup-ok"><Check size={14} strokeWidth={3} /></span></div>
-          : !st.brew ? (<>
-            <p>Homebrew is needed first. Paste this in Terminal, then come back:</p>
+      case 'install': {
+        const row = (done: boolean, label: string, size: string, work: ReactNode) => (
+          <div className="setup-mrow"><span className="grow">{label}</span><span className="faint">{size}</span>{done ? <Check size={14} className="setup-green" /> : work || <span style={{ width: 14 }} />}</div>
+        );
+        const spin = (t?: string | null) => t !== undefined && t !== null && <span className="row small muted" style={{ gap: 6, maxWidth: 220 }}><Loader2 size={13} className="spin" /><span className="ellipsis">{t || 'Installing'}</span></span>;
+        const modelsBusy = started && !modelsOk;
+        return (<>
+          <div className="setup-hero"><Download size={26} /></div>
+          <h1>Install</h1>
+          <p className="sub">Everything OpenMinutes needs, in one go. About {gb(totalSize)} plus the local AI. After that, recording and transcripts work offline.</p>
+          <div className="setup-list">
+            {row(st.engine, 'Speech engine', '', !st.brew ? <span className="faint small">needs Homebrew, see below</span> : spin(engineLine))}
+            {row(!!modelsOk, 'Speech and voice models', gb(totalSize), modelsBusy && spin(downloading ? `${Math.floor((gotSize / totalSize) * 100)}%` : 'Paused'))}
+            {row(!!st.localAI, 'Local AI, writes summaries without Claude', '5 to 18 GB', (st.localAIInstalling || aiLine) && spin(aiLine))}
+            {row(st.claude, 'Claude, for best summaries and work Outlook', '', (st.claudeInstalling || claudeLine !== null) && spin(claudeLine))}
+          </div>
+          {modelErr && <div className="setup-err">{modelErr}</div>}
+          {!st.engine && !st.brew && <>
+            <p className="small">The speech engine needs Homebrew. Paste this in Terminal, then press Install again:</p>
             <div className="setup-cmd"><code>{BREW}</code><button className="btn sm" onClick={() => { navigator.clipboard.writeText(BREW); setCopied('brew'); }}>{copied ? <Check size={13} /> : <Copy size={13} />}{copied ? 'Copied' : 'Copy'}</button></div>
-            <button className="btn" onClick={() => load()}>Check again</button>
-          </>) : engineLine !== null ? (
-            <div className="setup-row"><Loader2 size={16} className="spin" /><div className="grow"><div className="t">Installing, this takes a few minutes</div><div className="d ellipsis">{engineLine || 'Starting'}</div></div></div>
-          ) : <button className="btn primary" onClick={install}><Download size={14} />Install speech engine</button>}
-      </>);
-      case 'models': return (<>
-        <div className="setup-hero"><Download size={26} /></div>
-        <h1>Download models</h1>
-        <p className="sub">One time download, about {gb(totalSize)}. After that everything works offline.</p>
-        <div className="setup-list">
-          {st.models.map((m) => <div key={m.id} className="setup-mrow"><span className="grow">{m.label}</span><span className="faint">{gb(m.size)}</span>{have(m) ? <Check size={14} className="setup-green" /> : <span style={{ width: 14 }} />}</div>)}
-        </div>
-        {satisfied.models ? <div className="inline-ok" style={{ padding: 0 }}><Check size={14} />All models are ready</div>
-          : started ? (<div>
-            <div className="progress"><div style={{ width: `${(gotSize / totalSize) * 100}%` }} /></div>
-            <div className="row small muted" style={{ marginTop: 6 }}><span>{gb(gotSize)} of {gb(totalSize)}</span><span className="spacer" />{downloading ? <span>{Math.floor((gotSize / totalSize) * 100)}%</span> : <button className="btn sm" onClick={download}>Resume</button>}</div>
-            {modelErr && <div className="setup-err">{modelErr}</div>}
-          </div>) : <button className="btn primary" onClick={download}><Download size={14} />Download</button>}
-      </>);
+          </>}
+          {satisfied.install && st.localAI && st.claude ? <div className="inline-ok" style={{ padding: 0, marginTop: 12 }}><Check size={14} />Everything is installed</div>
+            : <button className="btn primary" style={{ marginTop: 14 }} onClick={installAll}><Download size={14} />{started || engineLine !== null ? 'Install the rest' : 'Install everything'}</button>}
+          {modelsBusy && <p className="faint small" style={{ marginTop: 8 }}>You can go on with setup while this downloads. Progress also shows at the bottom of the sidebar.</p>}
+        </>);
+      }
       case 'permissions': return (<>
         <div className="setup-hero"><Lock size={26} /></div>
         <h1>Permissions</h1>
@@ -399,15 +466,7 @@ export default function Setup({ onDone, canClose, onClose }: { onDone: () => voi
         <div className="setup-hero"><Calendar size={26} /></div>
         <h1>Calendar</h1>
         <p className="sub">See who is in each meeting and get meetings named for you.</p>
-        <ConnectCalendar />
-        <div className="peek-h" style={{ marginTop: 20 }}>Other ways</div>
-        <WorkOutlook st={st} reload={load} on={!!s.outlookViaClaude} save={save} />
-        <CalendarPicker hidden={s.hiddenCalendars || []} set={save} />
-        <label className="setup-field">Calendar link (optional)
-          <input className="input" defaultValue={s.icsUrl} placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" onBlur={(e) => e.target.value.trim() !== (s.icsUrl || '') && save({ icsUrl: e.target.value.trim() })} />
-        </label>
-        <p className="faint small">Google Calendar: Settings &gt; your calendar &gt; Secret address in iCal format. Outlook on the web: Settings &gt; Calendar &gt; Shared calendars &gt; Publish, then copy the ICS link.</p>
-        <div className="row wrap" style={{ gap: 6 }}><LinkBtn url={LINKS.googleCalendar}>Open Google Calendar settings</LinkBtn><LinkBtn url={LINKS.outlookPublish}>Open Outlook publish page</LinkBtn></div>
+        <CalendarStep st={st} s={s} save={save} reload={load} />
       </>);
       case 'ai': {
         const opts: [string, ReactNode, string, string, boolean][] = [
