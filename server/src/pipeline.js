@@ -82,6 +82,24 @@ export function mergeTurns(turns, gap = 0.8, max = MAX_SEG) {
   return out;
 }
 
+// The room cluster that is you: closest to your learned voice, else whoever talks most.
+export function pickMe(turns, mic, myVoice) {
+  const secs = {}, audio = {};
+  for (const t of turns) {
+    secs[t.speaker] = (secs[t.speaker] || 0) + t.end - t.start;
+    (audio[t.speaker] ||= []).push(mic.subarray(Math.floor(t.start * RATE), Math.ceil(t.end * RATE)));
+  }
+  const byTalk = Object.keys(secs).sort((a, b) => secs[b] - secs[a]);
+  if (!myVoice) return byTalk[0];
+  let best = byTalk[0], score = -1;
+  for (const s of byTalk) {
+    if (secs[s] < 2) continue;
+    const c = cosine(embed(concat(audio[s].slice(0, 20))), myVoice);
+    if (c > score) { score = c; best = s; }
+  }
+  return best;
+}
+
 let extractor;
 export function embed(samples) {
   extractor ||= new sherpa.SpeakerEmbeddingExtractor({ model: MODELS.embedding, numThreads: 4, debug: false });
@@ -219,12 +237,14 @@ export async function processMeeting(dir, settings, onProgress = () => {}) {
 
   onProgress(0.08, 'Finding speakers');
   const turns = [];
-  if (mic) for (const s of vadSegments(mic)) turns.push({ ...s, speaker: 'me', channel: 'mic' });
-  let sysTurns = [];
-  if (sys && rms(sys) > 1e-4) {
-    sysTurns = diarize(sys);
-    for (const t of sysTurns) turns.push({ ...t, channel: 'system' });
-  }
+  const sysTurns = sys && rms(sys) > 1e-4 ? diarize(sys) : [];
+  for (const t of sysTurns) turns.push({ ...t, channel: 'system' });
+  // no call audio = people in the room with you: split the mic by voice too
+  const room = mic && !sysTurns.length ? diarize(mic) : [];
+  if (new Set(room.map((t) => t.speaker)).size > 1) {
+    const me = pickMe(room, mic, settings.myVoice);
+    for (const t of room) turns.push({ ...t, speaker: t.speaker === me ? 'me' : t.speaker, channel: 'mic' });
+  } else if (mic) for (const s of vadSegments(mic)) turns.push({ ...s, speaker: 'me', channel: 'mic' });
   const merged = [...mergeTurns(turns.filter((t) => t.channel === 'mic')), ...mergeTurns(turns.filter((t) => t.channel === 'system'))]
     .sort((a, b) => a.start - b.start);
 
@@ -277,7 +297,10 @@ export async function processMeeting(dir, settings, onProgress = () => {}) {
     if (all.length > RATE * 2) embeddings[spk] = map[spk] || !probe[spk] ? embed(all) : probe[spk];
   }
   const duration = Math.max(mic?.length || 0, sys?.length || 0) / RATE;
-  return { transcript: clean, embeddings, duration };
+  // on a call the mic is only you: learn your voice so in-room meetings can tell you apart
+  const mine = sysTurns.length && concat((clips.me || []).slice(0, 30));
+  const myVoice = mine && mine.length > RATE * 10 ? embed(mine) : null;
+  return { transcript: clean, embeddings, duration, myVoice };
 }
 
 function concat(arrs) {

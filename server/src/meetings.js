@@ -74,13 +74,15 @@ async function processMeeting(id, set) {
   const progress = (p, label) => { updateMeeting(id, { progress: { p, label } }); set(`${Math.round(p * 100)}%`); };
   try {
     updateMeeting(id, { status: 'processing', error: null });
-    const { transcript, embeddings, duration } = await processInChild(m.audio_dir, { ...settings, languages: meetingLanguages(m, settings) }, progress);
+    const voice = db.prepare("SELECT value FROM settings WHERE key = 'voice:me'").get();
+    const { transcript, embeddings, duration, myVoice } = await processInChild(m.audio_dir, { ...settings, languages: meetingLanguages(m, settings), myVoice: voice && JSON.parse(voice.value) }, progress);
     if (getMeeting(id)?.audio_dir !== m.audio_dir) return;  // merged into another recording or deleted meanwhile: a newer run owns it
     const speakers = { ...nameSpeakers(m, embeddings), ...m.speakers };
     db.prepare('UPDATE meetings SET transcript = ?, speakers = ? WHERE id = ?').run(JSON.stringify(transcript), JSON.stringify(speakers), id);
     // remember embeddings so a later rename can create a voice profile
     db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
       .run(`emb:${id}`, JSON.stringify(embeddings));
+    if (myVoice) db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('voice:me', JSON.stringify(myVoice));
     indexMeeting(getMeeting(id));
     m = updateMeeting(id, { progress: { p: 0.95, label: 'Writing summary' }, ended_at: m.ended_at || new Date(Date.parse(m.started_at) + duration * 1000).toISOString() });
     await summarizeMeeting(id);
