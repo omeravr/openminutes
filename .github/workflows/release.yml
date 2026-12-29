@@ -26,11 +26,26 @@ jobs:
           OM_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           OM_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: OM_VERSION="${TAG#v}" ./release.sh
+      - name: Build the DMG for apps from before the rename
+        run: |
+          # they download OpenMinutes-<tag>.dmg and look for OpenMinutes.app inside
+          mkdir -p dist/compat && ditto dist/Minuty.app dist/compat/OpenMinutes.app && ln -s /Applications dist/compat/Applications
+          hdiutil create -quiet -volname Minuty -srcfolder dist/compat -ov -format UDZO "dist/OpenMinutes-${TAG}.dmg"
+      - name: Check that an updated OpenMinutes becomes Minuty and keeps its data
+        run: |
+          A="$HOME/Applications"; D="$HOME/Library/Application Support"
+          mkdir -p "$A" "$D/OpenMinutes" && touch "$D/OpenMinutes/marker"
+          ditto dist/compat/OpenMinutes.app "$A/OpenMinutes.app"
+          open "$A/OpenMinutes.app"
+          URL="http://localhost:$((4321 + $(id -u) - 501))/api/status"
+          for _ in $(seq 60); do curl -sf "$URL" && break; sleep 2; done
+          curl -sf "$URL"
+          test -d "$A/Minuty.app" && test ! -e "$A/OpenMinutes.app"
+          test -f "$D/Minuty/marker" && test ! -e "$D/OpenMinutes"
+          pgrep -f "$A/Minuty.app/Contents/MacOS/Minuty"
+          pkill -f "$A/Minuty.app/Contents/MacOS/Minuty"
       - name: Publish release
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           mv dist/Minuty.dmg "dist/Minuty-${TAG}.dmg"
-          # apps from before the rename download OpenMinutes-<tag>.dmg and look for OpenMinutes.app inside
-          mkdir -p dist/compat && ditto dist/Minuty.app dist/compat/OpenMinutes.app && ln -s /Applications dist/compat/Applications
-          hdiutil create -quiet -volname Minuty -srcfolder dist/compat -ov -format UDZO "dist/OpenMinutes-${TAG}.dmg"
           gh release create "$TAG" "dist/Minuty-${TAG}.dmg" "dist/OpenMinutes-${TAG}.dmg" --title "Minuty ${TAG}" --generate-notes --target "$GITHUB_SHA"

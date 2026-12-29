@@ -257,6 +257,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     }
 }
 
+// Updaters from before the rename install this app as OpenMinutes.app, and the Dock shows the file name:
+// move to Minuty.app on first launch and reopen from there. Runs before the server starts from the old path.
+func moveToNewName() -> Bool {
+    let old = Bundle.main.bundleURL, fm = FileManager.default
+    guard old.lastPathComponent == "OpenMinutes.app", Bundle.main.infoDictionary?["OMServerDir"] == nil else { return false }
+    let new = old.deletingLastPathComponent().appendingPathComponent("Minuty.app")
+    let login = SMAppService.mainApp.status == .enabled
+    // a read-only place (the DMG itself) or an existing Minuty.app: keep running as is
+    guard !fm.fileExists(atPath: new.path), (try? fm.moveItem(at: old, to: new)) != nil else { return false }
+    UserDefaults.standard.set(login, forKey: "restoreLoginItem")
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.arguments = ["-c", "while kill -0 \(getpid()) 2>/dev/null; do sleep 0.2; done; open \"$0\"", new.path]
+    do { try p.run() } catch { try? fm.moveItem(at: new, to: old); return false }
+    return true
+}
+if moveToNewName() { exit(0) }
+if UserDefaults.standard.bool(forKey: "restoreLoginItem") {
+    UserDefaults.standard.removeObject(forKey: "restoreLoginItem")
+    try? SMAppService.mainApp.unregister()
+    try? SMAppService.mainApp.register()
+}
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
