@@ -49,7 +49,7 @@ jobs:
         run: |
           id -u; ls -la "$HOME/Applications" "$HOME/Library/Application Support/Minuty" "$HOME/Library/Application Support/OpenMinutes" || true
           ps axo pid,ppid,stat,command | grep -i -E "minut" | grep -v grep || true
-          cat "$HOME/Library/Logs/Minuty/server.log" || true
+          cat "$HOME/Library/Logs/Minuty/"*.log || true
           P=$(pgrep -f "Applications/.*/Contents/MacOS/Minuty" | head -1); [ -n "$P" ] && sample "$P" 2 -mayDie | head -60 || true
           ls -t "$HOME/Library/Logs/DiagnosticReports" | head || true
           log show --last 5m --style compact --predicate 'eventMessage CONTAINS[c] "minut" AND (process == "open" OR process == "launchservicesd" OR process == "syspolicyd" OR process == "Minuty" OR process == "tccd" OR process == "kernel" OR process == "runningboardd")' | tail -80 || true

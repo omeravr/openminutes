@@ -269,7 +269,15 @@ func moveToNewName() -> Bool {
     UserDefaults.standard.set(login, forKey: "restoreLoginItem")
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/sh")
-    p.arguments = ["-c", "while kill -0 \(getpid()) 2>/dev/null; do sleep 0.2; done; open \"$0\"", new.path]
+    // right after the exit macOS can still count the old app as running and open nothing, so try until it is up
+    p.arguments = ["-c", """
+        while kill -0 \(getpid()) 2>/dev/null; do sleep 0.2; done
+        mkdir -p "$HOME/Library/Logs/Minuty"; exec >>"$HOME/Library/Logs/Minuty/rename.log" 2>&1
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+          sleep 1; pgrep -f "$0/Contents/MacOS/Minuty" && exit
+          echo "open $i"; open "$0"; echo "exit code $?"; sleep 2
+        done
+        """, new.path]
     do { try p.run() } catch { try? fm.moveItem(at: new, to: old); return false }
     return true
 }
