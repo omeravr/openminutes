@@ -44,6 +44,15 @@ jobs:
           test -f "$D/Minuty/marker" && test ! -e "$D/OpenMinutes"
           pgrep -f "$A/Minuty.app/Contents/MacOS/Minuty"
           pkill -f "$A/Minuty.app/Contents/MacOS/Minuty"
+      - name: Show why that check failed
+        if: failure()
+        run: |
+          id -u; ls -la "$HOME/Applications" "$HOME/Library/Application Support/Minuty" "$HOME/Library/Application Support/OpenMinutes" || true
+          ps axo pid,ppid,stat,command | grep -i -E "minut" | grep -v grep || true
+          cat "$HOME/Library/Logs/Minuty/server.log" || true
+          P=$(pgrep -f "Applications/.*/Contents/MacOS/Minuty" | head -1); [ -n "$P" ] && sample "$P" 2 -mayDie | head -60 || true
+          ls -t "$HOME/Library/Logs/DiagnosticReports" | head || true
+          log show --last 5m --style compact --predicate 'eventMessage CONTAINS[c] "minut" AND (process == "open" OR process == "launchservicesd" OR process == "syspolicyd" OR process == "Minuty" OR process == "tccd" OR process == "kernel" OR process == "runningboardd")' | tail -80 || true
       - name: Publish release
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
