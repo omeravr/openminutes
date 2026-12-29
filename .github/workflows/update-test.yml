@@ -1,0 +1,39 @@
+name: Update test
+# Run by hand after a release: installs an older published version, updates it the way the Update button does, checks the result.
+on:
+  workflow_dispatch:
+    inputs:
+      from: { description: 'Version to update from', required: true, default: 'v1.2.13' }
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: macos-15
+    env:
+      FROM: ${{ inputs.from }}
+    steps:
+      - name: Install the old version and update it
+        run: |
+          A="$HOME/Applications"; D="$HOME/Library/Application Support"; URL=http://localhost:4321
+          mkdir -p "$A" mnt
+          curl -fsSL -o old.dmg "https://github.com/$GITHUB_REPOSITORY/releases/download/$FROM/OpenMinutes-$FROM.dmg"
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint mnt old.dmg
+          ditto mnt/OpenMinutes.app "$A/OpenMinutes.app"; hdiutil detach -quiet mnt
+          open "$A/OpenMinutes.app"
+          for _ in $(seq 60); do curl -sf "$URL/api/status" && break; sleep 2; done
+          test -f "$D/OpenMinutes/openminutes.db" && touch "$D/OpenMinutes/marker"
+          curl -sf "$URL/api/update?force"
+          curl -s -m 300 -X POST "$URL/api/update/install" || true
+          for _ in $(seq 60); do pgrep -f "$A/Minuty.app/Contents/MacOS/Minuty" && curl -sf "$URL/api/status" && break; sleep 2; done
+          curl -sf "$URL/api/update?force"
+          test -d "$A/Minuty.app" && test ! -e "$A/OpenMinutes.app"
+          test -f "$D/Minuty/marker" && test -f "$D/Minuty/openminutes.db" && test ! -e "$D/OpenMinutes"
+          pgrep -f "$A/Minuty.app/Contents/MacOS/Minuty"
+      - name: Logs
+        if: always()
+        run: |
+          ls "$HOME/Applications" "$HOME/Library/Application Support/Minuty" "$HOME/Library/Application Support/OpenMinutes" || true
+          ps axo pid,command | grep -i minut | grep -v grep || true
+          cat "$HOME/Library/Logs/"{Minuty,OpenMinutes}/*.log || true
